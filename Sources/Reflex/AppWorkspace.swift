@@ -32,10 +32,12 @@ extension WorkspaceApp {
 
 enum WorkspaceError: LocalizedError {
   case changed(String)
+  case folderChanged
   case invalid
   var errorDescription: String? {
     switch self {
     case .changed(let name): "\(name) changed or is unavailable. Review the apps again."
+    case .folderChanged: "Search folder changed. Choose the folder again and preview a new search."
     case .invalid: "Choose 2 to 5 different apps and a workspace name."
     }
   }
@@ -45,6 +47,7 @@ struct AppWorkspace: Codable, Equatable, Identifiable {
   var id = UUID()
   var name = ""
   var apps: [WorkspaceApp] = []
+  var routine: RoutineSearch?
 
   struct Step: Identifiable {
     let app: WorkspaceApp
@@ -73,7 +76,8 @@ final class WorkspaceController: ObservableObject {
   @Published private(set) var busy = false
   @Published private(set) var files: [FinderTarget] = []
   @Published private(set) var selected: FinderTarget?
-  private var search: RoutineSearch?
+  private(set) var search: RoutineSearch?
+  private var previewWorkspace: UUID?
   var choosingFolder = false
   private(set) var focusing = false
   private let defaults: UserDefaults
@@ -139,6 +143,29 @@ final class WorkspaceController: ObservableObject {
       status = "Choose an existing, readable search folder."
       return
     }
+    find(request, workspace: routine.workspace)
+  }
+
+  func saveRoutine() {
+    guard !busy, !files.isEmpty, let search,
+      let index = saved.firstIndex(where: { $0.id == previewWorkspace })
+    else { return }
+    var updated = saved
+    updated[index].routine = search
+    store(updated)
+  }
+
+  func replay(_ id: UUID) {
+    guard !busy else { return }
+    cancel()
+    guard let item = saved.first(where: { $0.id == id }), let request = item.routine else {
+      status = "Save a routine from a file preview first."
+      return
+    }
+    find(request, workspace: item)
+  }
+
+  private func find(_ request: RoutineSearch, workspace: AppWorkspace) {
     status = "Finding matching files…"
     busy = true
     task = Task {
@@ -153,7 +180,8 @@ final class WorkspaceController: ObservableObject {
           status = "No matching files. Check the name, folder or date."
           return
         }
-        preview = try routine.workspace.review()
+        preview = try workspace.review()
+        previewWorkspace = workspace.id
         search = request
         files = results
         selected = results.count == 1 ? results.first : nil
@@ -177,6 +205,7 @@ final class WorkspaceController: ObservableObject {
       status = ""
     }
     preview = []
+    previewWorkspace = nil
     search = nil
     files = []
     selected = nil

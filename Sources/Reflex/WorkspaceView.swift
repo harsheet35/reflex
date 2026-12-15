@@ -17,10 +17,24 @@ struct WorkspaceView: View {
   @State private var deleting = false
   @FocusState private var focused: Bool
 
+  private func replayMatch(_ input: String) -> AppWorkspace? {
+    guard let command = input.wholeMatch(of: /(?i)replay\s+(.+?)[.!?]?/) else { return nil }
+    return controller.saved.first {
+      $0.routine != nil && $0.name.caseInsensitiveCompare(String(command.1)) == .orderedSame
+    }
+  }
+
+  private func replay(_ item: AppWorkspace) {
+    draft = item
+    controller.replay(item.id)
+  }
+
   private func submit(_ text: String) {
     voice.cancel()
     query = text
-    if let routine = Routine(text, saved: controller.saved) {
+    if let item = replayMatch(text) {
+      replay(item)
+    } else if let routine = Routine(text, saved: controller.saved) {
       draft = routine.workspace
       controller.review(routine, folder: folder)
     } else if let item = controller.saved.first(where: {
@@ -78,6 +92,11 @@ struct WorkspaceView: View {
       return
     }
     if editing || !controller.preview.isEmpty {
+      if let search = controller.search,
+        controller.saved.contains(where: { $0.id == draft.id && $0.routine == search })
+      {
+        query = ""
+      }
       controller.cancel()
       editing = false
       focused = true
@@ -149,7 +168,9 @@ struct WorkspaceView: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       let routine = Routine(query, saved: controller.saved)
+      let pinned = replayMatch(query)
       let matches = controller.saved.filter {
+        if let pinned { return $0.id == pinned.id }
         if let routine { return routine.workspace.id == $0.id }
         return query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
       }
@@ -166,7 +187,11 @@ struct WorkspaceView: View {
         ).focused($focused).controlSize(.large)
           .onSubmit {
             if !voice.active {
-              if routine == nil && matches.count == 1 { review(matches[0]) } else { submit(query) }
+              if pinned == nil && routine == nil && matches.count == 1 {
+                review(matches[0])
+              } else {
+                submit(query)
+              }
             }
           }
         if #available(macOS 26, *) {
@@ -184,7 +209,7 @@ struct WorkspaceView: View {
         }
         Button("Preview") { submit(query) }.disabled(
           voice.active
-            || (routine == nil
+            || (pinned == nil && routine == nil
               && !matches.contains(where: { $0.name.caseInsensitiveCompare(query) == .orderedSame }))
         )
       }
@@ -197,11 +222,17 @@ struct WorkspaceView: View {
         Button("Browse…") { chooseFolder() }
         Button("New workspace") { edit(AppWorkspace()) }
       }.disabled(voice.active)
-      if let routine, routine.file != nil {
+      if let pinned, let rule = pinned.routine {
+        Text("Replay uses \(rule.folder.path)").lineLimit(1).truncationMode(.middle)
+      } else if let routine, routine.file != nil {
         Text("Preview checks the file before starting \(routine.workspace.name).").foregroundStyle(
           .secondary)
       } else {
-        Text("Try “Start \(controller.saved[0].name) and find yesterday’s report”").foregroundStyle(
+        Text(
+          controller.saved[0].routine != nil
+            ? "Try “Replay \(controller.saved[0].name)”"
+            : "Try “Start \(controller.saved[0].name) and find yesterday’s report”"
+        ).foregroundStyle(
           .secondary
         ).lineLimit(2)
       }
@@ -211,16 +242,31 @@ struct WorkspaceView: View {
             Text("No matching workspace. Use its saved name.").foregroundStyle(.secondary)
           }
           ForEach(matches) { item in
-            HStack {
-              ForEach(item.apps.prefix(3)) { icon($0) }
-              VStack(alignment: .leading) {
-                Text(item.name).font(.headline).lineLimit(1)
-                Text(item.apps.map(\.name).joined(separator: " · ")).foregroundStyle(.secondary)
-                  .lineLimit(1)
+            VStack {
+              HStack {
+                ForEach(item.apps.prefix(3)) { icon($0) }
+                VStack(alignment: .leading) {
+                  Text(item.name).font(.headline).lineLimit(1)
+                  Text(item.apps.map(\.name).joined(separator: " · ")).foregroundStyle(.secondary)
+                    .lineLimit(1)
+                }
+                Spacer()
+                Button("Edit") { edit(item) }
+                if routine == nil && pinned == nil { Button("Review") { review(item) } }
               }
-              Spacer()
-              Button("Edit") { edit(item) }
-              if routine == nil { Button("Review") { review(item) } }
+              if let rule = item.routine, routine == nil {
+                Divider()
+                HStack {
+                  Image(systemName: "bookmark.fill").foregroundStyle(.teal)
+                  VStack(alignment: .leading) {
+                    Text(rule.title).lineLimit(1)
+                    Text(rule.folder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                      .truncationMode(.middle)
+                  }.help(rule.folder.path)
+                  Spacer()
+                  Button("Replay") { replay(item) }.buttonStyle(.borderedProminent)
+                }
+              }
             }.disabled(voice.active).padding(10).background(
               .quaternary, in: RoundedRectangle(cornerRadius: 12))
           }
@@ -233,6 +279,13 @@ struct WorkspaceView: View {
     VStack(alignment: .leading, spacing: 10) {
       TextField("Workspace name, like Deep work", text: $draft.name).focused($focused).controlSize(
         .large)
+      if let rule = draft.routine {
+        HStack {
+          Text(rule.title).lineLimit(1)
+          Spacer()
+          Button("Remove routine") { draft.routine = nil }
+        }
+      }
       Text("Pick 2 to 5 open apps. The first app gets focus.").foregroundStyle(.secondary)
       HStack {
         Menu("Add app") {
@@ -288,6 +341,25 @@ struct WorkspaceView: View {
         Spacer()
         let closed = controller.preview.filter { $0.running == nil }.count
         Text(closed == 0 ? "All apps running" : "\(closed) to open").foregroundStyle(.secondary)
+      }
+      if let rule = controller.search {
+        let previous = controller.saved.first { $0.id == draft.id }?.routine
+        HStack {
+          VStack(alignment: .leading) {
+            Text(rule.title).font(.headline).lineLimit(1)
+            Text(rule.folder.path).lineLimit(1).truncationMode(.middle).font(.caption)
+              .foregroundStyle(.secondary)
+          }.help(rule.folder.path)
+          Spacer()
+          if previous == rule {
+            Label("Saved", systemImage: "bookmark.fill").foregroundStyle(.teal)
+          } else {
+            Button(previous == nil ? "Save routine" : "Replace routine") {
+              controller.saveRoutine()
+            }
+            .help("Save the search and folder on this Mac. Each replay checks for fresh matches.")
+          }
+        }
       }
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {

@@ -1,11 +1,15 @@
 import Foundation
 
+enum RelativeDay: String, Codable {
+  case today, yesterday
+}
+
 struct Routine {
   let workspace: AppWorkspace
   let file: FileQuery?
-  let day: DateInterval?
+  let day: RelativeDay?
 
-  init?(_ input: String, saved: [AppWorkspace], now: Date = Date(), calendar: Calendar = .current) {
+  init?(_ input: String, saved: [AppWorkspace]) {
     let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard
       let command = raw.wholeMatch(
@@ -26,11 +30,7 @@ struct Routine {
     }
     var filename = String(text)
     if let relative = filename.wholeMatch(of: /(?i)(today|yesterday)['’]s\s+(.+)/) {
-      let offset = relative.1.lowercased() == "today" ? 0 : -1
-      guard let date = calendar.date(byAdding: .day, value: offset, to: now),
-        let interval = calendar.dateInterval(of: .day, for: date)
-      else { return nil }
-      day = interval
+      day = relative.1.lowercased() == "today" ? .today : .yesterday
       filename = String(relative.2)
     } else {
       day = nil
@@ -42,26 +42,46 @@ struct Routine {
   }
 }
 
-struct RoutineSearch {
+struct RoutineSearch: Codable, Equatable, Sendable {
   let folder: URL
-  let resolvedPath: String
   let query: FileQuery
-  let day: DateInterval?
+  let day: RelativeDay?
+  private let device: UInt64
+  private let inode: UInt64
+  private let created: Date
 
-  init?(folder: URL, query: FileQuery, day: DateInterval?) {
+  var title: String {
+    (day.map { $0.rawValue.capitalized + "’s " } ?? "") + query.name
+      + (query.parent.map { " in " + $0 } ?? "")
+  }
+
+  init?(folder: URL, query: FileQuery, day: RelativeDay?) {
     guard let path = FinderTarget.canonical(folder),
-      (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey]).isDirectory)
-        == true
+      let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+      attributes[.type] as? FileAttributeType == .typeDirectory,
+      let device = attributes[.systemNumber] as? NSNumber,
+      let inode = attributes[.systemFileNumber] as? NSNumber,
+      let created = attributes[.creationDate] as? Date
     else { return nil }
-    self.folder = folder
-    resolvedPath = path
+    self.folder = URL(fileURLWithPath: path, isDirectory: true)
+    self.device = device.uint64Value
+    self.inode = inode.uint64Value
+    self.created = created
     self.query = query
     self.day = day
   }
 
-  func matches() async throws -> [FinderTarget] {
-    guard FinderTarget.canonical(folder) == resolvedPath else { throw CocoaError(.fileReadUnknown) }
-    return try await FinderTarget.search(
-      in: URL(fileURLWithPath: resolvedPath), query: query, modified: day)
+  func matches(now: Date = Date(), calendar: Calendar = .current) async throws -> [FinderTarget] {
+    guard Self(folder: folder, query: query, day: day) == self else {
+      throw WorkspaceError.folderChanged
+    }
+    var interval: DateInterval?
+    if let day {
+      guard let date = calendar.date(byAdding: .day, value: day == .today ? 0 : -1, to: now),
+        let bounds = calendar.dateInterval(of: .day, for: date)
+      else { throw CocoaError(.fileReadUnknown) }
+      interval = bounds
+    }
+    return try await FinderTarget.search(in: folder, query: query, modified: interval)
   }
 }

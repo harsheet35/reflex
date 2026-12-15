@@ -1,6 +1,6 @@
 import Foundation
 
-struct FileQuery: Equatable, Sendable {
+struct FileQuery: Codable, Equatable, Sendable {
   let name: String
   let parent: String?
   let literal: Bool

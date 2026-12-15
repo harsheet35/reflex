@@ -23,6 +23,14 @@ Run `./scripts/run.sh --routines` and press **⌃⌥⌘R**. This separate build 
 2. Browse to a small folder or paste its absolute path. Type or dictate “Start my Coding workspace and find yesterday’s report” and choose **Preview**.
 3. Pick a match if several appear. Review the file path and apps. **Start and copy path** starts the workspace and replaces the clipboard with the selected path after checking the result. **Back** discards the preview. Stop cannot recall launches already sent to macOS.
 
+### Save a routine
+
+Choose **Save routine** in the file preview, then **Back**. Each workspace can remember one search. Use **Replay** on its card or type or dictate “Replay Coding” and preview it. **Review** on the workspace card still starts an apps-only preview.
+
+Reflex stores the folder path and identity, filename or stem, optional parent folder and relative date in local preferences. Each replay resolves today or yesterday against your current calendar, searches again and requests fresh approval. It never saves a selected match or approval. If the folder moves or gets replaced, select the new folder, preview the command again and choose **Replace routine**.
+
+To forget a search while keeping its apps, choose **Edit**, **Remove routine**, then **Save and review**.
+
 Local rules recognize **Start** or **Launch**, a saved name, and an optional **and find** or **then find** clause. Try “Launch Coding then find report.txt in May” to narrow by immediate parent folder. Today and yesterday use local calendar days and file modification time. Search matches an exact filename or stem, skips hidden files and package contents, and stops after 10,000 entries.
 
 Reflex checks the matches again before starting apps and before copying. If the matches change or another copy occurs during startup, Reflex skips copying. It never opens the matched file. These checks are separate from macOS launch and clipboard operations, so a change can still occur between checks.

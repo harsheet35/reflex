@@ -149,6 +149,64 @@ final class WorkspaceTests: XCTestCase {
     XCTAssertEqual(board.string(forType: .string), "untouched")
   }
 
+  func testSavedRoutineReplaysFreshResults() async throws {
+    let (model, defaults) = try controller()
+    let item = try fixture()
+    model.review(item, save: true)
+    let root = try reports()
+    let request = try XCTUnwrap(
+      Routine("Start Morning and find yesterday’s report", saved: model.saved))
+    model.review(request, folder: root)
+    try await waitForRun(model)
+    model.choose(try XCTUnwrap(model.files.first))
+    model.saveRoutine()
+    let restored = WorkspaceController(defaults: defaults)
+    XCTAssertNil(restored.selected)
+    XCTAssertTrue(restored.preview.isEmpty)
+    let rule = try XCTUnwrap(restored.saved.first?.routine)
+    let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
+    let next = try await rule.matches(now: tomorrow)
+    XCTAssertEqual(next.map { $0.url.deletingLastPathComponent().lastPathComponent }, ["Today"])
+    try FileManager.default.moveItem(
+      at: root.appendingPathComponent("April"), to: root.appendingPathComponent("June"))
+    restored.replay(item.id)
+    try await waitForRun(restored)
+    XCTAssertEqual(
+      restored.files.map { $0.url.deletingLastPathComponent().lastPathComponent }, ["June", "May"],
+      restored.status)
+    XCTAssertNil(restored.selected)
+    restored.replay(item.id)
+    restored.cancel()
+    try await waitForRun(restored)
+    XCTAssertTrue(restored.preview.isEmpty)
+    var changed = try XCTUnwrap(restored.saved.first)
+    changed.routine = nil
+    restored.review(changed, save: true)
+    XCTAssertNil(WorkspaceController(defaults: defaults).saved.first?.routine)
+  }
+
+  func testFolderReplacementStopsReplay() async throws {
+    let (model, _) = try controller()
+    let item = try fixture()
+    model.review(item, save: true)
+    let root = try reports()
+    let request = try XCTUnwrap(Routine("Start Morning then find report", saved: model.saved))
+    model.review(request, folder: root)
+    try await waitForRun(model)
+    model.saveRoutine()
+    XCTAssertNotNil(model.saved.first?.routine)
+    let original = root.appendingPathExtension("original")
+    try FileManager.default.moveItem(at: root, to: original)
+    addTeardownBlock { try FileManager.default.removeItem(at: original) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    try Data().write(to: root.appendingPathComponent("report.txt"))
+    model.replay(item.id)
+    try await waitForRun(model)
+    XCTAssertTrue(model.status.contains("folder changed"), model.status)
+    XCTAssertTrue(model.files.isEmpty)
+    XCTAssertTrue(model.preview.isEmpty)
+  }
+
   func testLiveRoutine() async throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["REFLEX_ROUTINE_TEST"] == "1")
     let (controller, _) = try controller()
@@ -158,7 +216,11 @@ final class WorkspaceTests: XCTestCase {
       Routine("Start my Morning workspace and find yesterday’s report in May", saved: [item]))
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
+    controller.review(item, save: true)
     controller.review(routine, folder: root)
+    try await waitForRun(controller)
+    controller.saveRoutine()
+    controller.replay(item.id)
     try await waitForRun(controller)
     let selected = try XCTUnwrap(controller.selected)
     XCTAssertEqual(selected.url.deletingLastPathComponent().lastPathComponent, "May")
