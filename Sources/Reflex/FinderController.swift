@@ -16,6 +16,7 @@ final class FinderController: ObservableObject, ApprovalHandler {
   @Published private(set) var dispatched = false
   private var search: Task<Void, Never>?
   private var root: URL?
+  @Published private(set) var query: FileQuery?
   private let authorized: () -> Bool
   private let focus: () -> Int?
 
@@ -37,15 +38,27 @@ final class FinderController: ObservableObject, ApprovalHandler {
     status = message
   }
 
+  func reset() {
+    guard !dispatched else { return }
+    query = nil
+    stop("Ready for a new search.")
+  }
+
   @discardableResult
   func preview(in folder: URL, name: String) -> Task<Void, Never> {
     guard !dispatched else { return Task {} }
     stop("Looking for matches…")
+    if root != folder { query = nil }
     root = folder
+    guard let request = FileQuery.parse(name, previous: query) else {
+      stop("Enter a filename or try “Find report in May”.")
+      return Task {}
+    }
+    query = request
     checking = true
     let task = Task {
       do {
-        let files = try await FinderTarget.search(in: folder, name: name)
+        let files = try await FinderTarget.search(in: folder, query: request)
         guard !Task.isCancelled else { return }
         checking = false
         matches = files
@@ -62,8 +75,20 @@ final class FinderController: ObservableObject, ApprovalHandler {
     return task
   }
 
+  func copyPath(_ proposal: FinderTarget, to pasteboard: NSPasteboard = .general) {
+    guard !checking, !dispatched, matches.contains(proposal) else { return }
+    guard (try? FinderTarget(proposal.url)) == proposal else {
+      stop("File changed. Search again.")
+      return
+    }
+    pasteboard.clearContents()
+    status =
+      pasteboard.setString(proposal.url.path, forType: .string)
+      ? "Copied path for " + proposal.url.lastPathComponent : "Could not copy path."
+  }
+
   func confirm(_ proposal: FinderTarget) {
-    guard !checking, !dispatched, let root, matches.contains(proposal) else { return }
+    guard !checking, !dispatched, let root, let query, matches.contains(proposal) else { return }
     guard authorized() else {
       stop("Accessibility access required. Allow access and preview again.")
       return
@@ -75,7 +100,7 @@ final class FinderController: ObservableObject, ApprovalHandler {
     checking = true
     status = "Checking file identity…"
     search = Task {
-      let current = try? await FinderTarget.search(in: root, name: proposal.url.lastPathComponent)
+      let current = try? await FinderTarget.search(in: root, query: query)
       guard !Task.isCancelled else { return }
       guard current == matches, authorized(), focus() == window else {
         stop("Files, focus or permissions changed. Preview again.")

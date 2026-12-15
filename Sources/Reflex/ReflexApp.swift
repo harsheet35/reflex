@@ -4,9 +4,10 @@ import WebKit
 
 @main
 struct ReflexApp: App {
+  @NSApplicationDelegateAdaptor(QuickFind.self) private var quickFind
   var body: some Scene {
     Window("Reflex", id: "reflex") {
-      Workspace()
+      Workspace(quickFind: quickFind)
     }
     .defaultSize(width: 960, height: 790)
   }
@@ -20,11 +21,10 @@ private struct BoardView: NSViewRepresentable {
 
 private struct Workspace: View {
   @StateObject private var board = BoardController()
-  @StateObject private var finder = FinderController()
+  @ObservedObject var quickFind: QuickFind
   @StateObject private var voice = Voice()
   @State private var settings = false
   @State private var holding = false
-  @State private var showFinder = false
   @State private var text = ""
   @FocusState private var focused: Bool
 
@@ -35,17 +35,18 @@ private struct Workspace: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Picker("Workspace", selection: $showFinder) {
-        Text("Sandbox").tag(false)
-        Text("Finder").tag(true)
-      }
-      .pickerStyle(.segmented).labelsHidden().frame(width: 240).padding(10)
-      .disabled(busy || finder.dispatched)
-      .onChange(of: showFinder) {
-        voice.cancel()
-        board.stop()
-      }
-      if showFinder { FinderView(finder: finder) } else { sandbox }
+      HStack {
+        Label("Sandbox", systemImage: "rectangle.3.group").font(.headline)
+        Spacer()
+        Button {
+          quickFind.toggle()
+        } label: {
+          Label(
+            quickFind.registered ? "Quick Find   ⌃⌥⌘F" : "Quick Find",
+            systemImage: "magnifyingglass")
+        }.disabled(busy)
+      }.padding(.horizontal, 24).padding(.vertical, 10)
+      sandbox
     }
     .frame(minWidth: 780, minHeight: 670)
   }
@@ -187,7 +188,7 @@ private struct Workspace: View {
       }
       .onAppear { focused = true }
       .onReceive(
-        NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
+        NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
       ) { _ in
         holding = false
         voice.cancel()

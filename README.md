@@ -1,6 +1,6 @@
 # Reflex
 
-A Mac assistant you can redirect before it acts. Preview one to three ticket moves on a local board or find a file and verify what Finder selected.
+Press **Control + Option + Command + F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
@@ -14,6 +14,32 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
+
+## Quick Find
+
+Run `./scripts/run.sh --preview` instead of the regular launch command to keep an existing installation intact. The preview uses `.build/Reflex Quick Find.app` and its own permission entry. Run only one Quick Find build at a time. If another process owns the shortcut, open **Quick Find** from the board.
+
+1. With Reflex running, press **⌃⌥⌘F**. Choose a small local folder. The panel remembers the folder for the session.
+2. Type a filename and press Return, or click the mic and click it again to finish dictation. All file searches use local rules, even when a hosted model is selected for the board.
+3. Review the paths. **Copy path** writes the selected path to your clipboard. **Reveal** asks Finder to select one file after checking the matches again. It requires Accessibility permission. Escape closes the panel. Switching focus clears pending results.
+4. Finder verification requires two observations of the selected URL in the same focused window. Use icon view. Unsupported views can produce an unverified result. Once dispatched, a reveal cannot be recalled.
+
+| Input | Search behavior |
+|---|---|
+| `report.txt` | Exact, case-sensitive filename |
+| `Find report` | Case-insensitive filename or stem, including different extensions |
+| `Find report in May` | Require the immediate parent folder to be named May |
+| `Actually, April` | Keep the previous filename and change its parent filter |
+
+Search skips hidden entries, package contents, aliases and symbolic links. It stops on enumeration errors or above 10,000 entries. The search does not read file contents. The grammar is intentionally limited. Filenames starting with command words can be interpreted as instructions.
+
+To exercise the voice search fixture on macOS 26 with US English speech assets, run
+
+```sh
+mkdir -p .build
+say -v Samantha -o .build/find.aiff "Find report in May"
+REFLEX_FIND_SPEECH="$PWD/.build/find.aiff" swift test --filter VoiceTests.testFindByVoice
+```
 
 ## Try a two-ticket move
 
@@ -39,17 +65,6 @@ Click **Local rules** to choose a provider.
 - Card selection, structured multi-ticket commands and “Skip” corrections run locally. With Ollama selected, exact commands and explicit alternatives use local rules first. For other requests the model proposes a lane. Reflex resolves a single numeric ticket ID locally, or reuses the pending ID for “Actually” corrections. Check the preview even when a model sounds certain. Canceling a request cannot guarantee cancellation of billing.
 
 See [M2 test results](docs/M2.md) for the six synthetic cases and limitations.
-
-## Try Finder
-
-1. In a small test folder, create `April/report.txt` and `May/report.txt`. Use Finder icon view.
-2. Switch to **Finder**, choose that folder, type `report.txt` and click **Preview**.
-3. Review both full paths. Click **Reveal** beside the May file. Selection verification requires Accessibility access for the launching process. If prompted, grant access only if you trust that process and preview again.
-4. Check Finder, then return to Reflex to see the result. Try switching windows before approval or replacing a previewed file. Both should invalidate the preview.
-
-Search uses exact, case-sensitive filenames. It skips hidden files, package contents, aliases and symbolic links. Searches stop above 10,000 entries or on enumeration errors. Use small local folders.
-
-Reflex rescans before dispatch, comparing paths, device numbers, inodes and creation times. It checks the active window and permission, then asks Finder to select one file. Two observations of the selected file URL in the same focused Finder window must agree with the approved file. Views without this information report an unverified result. Finder can change between observations. Stop works before dispatch. Reflex cannot retract a reveal already sent to Finder.
 
 ## Verify
 

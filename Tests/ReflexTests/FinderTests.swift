@@ -16,6 +16,62 @@ final class FinderTests: XCTestCase {
     return root
   }
 
+  @MainActor
+  func testNaturalSearchAndCorrection() async throws {
+    let root = try fixture()
+    let controller = FinderController()
+    await controller.preview(in: root, name: "Find report").value
+    XCTAssertEqual(controller.matches.count, 2)
+    let pending = controller.preview(in: root, name: "Find report dot txt in May.")
+    await controller.preview(in: root, name: "Actually, April").value
+    await pending.value
+    XCTAssertEqual(controller.matches.count, 1)
+    XCTAssertEqual(
+      controller.matches.first?.url.deletingLastPathComponent().lastPathComponent, "April")
+    await controller.preview(in: root, name: "Show me REPORT in may").value
+    XCTAssertEqual(
+      controller.matches.first?.url.deletingLastPathComponent().lastPathComponent, "May")
+    controller.reset()
+    await controller.preview(in: root, name: "Actually, April").value
+    XCTAssertTrue(controller.matches.isEmpty)
+    await controller.preview(in: root, name: "Find ../report.txt").value
+    XCTAssertTrue(controller.matches.isEmpty)
+  }
+
+  @MainActor
+  func testStemRecheckedBeforeDispatch() async throws {
+    let root = try fixture()
+    let controller = FinderController(authorized: { true }, focus: { 1 })
+    await controller.preview(in: root, name: "Find report in May").value
+    let original = try XCTUnwrap(controller.matches.first)
+    try Data().write(to: original.url.deletingPathExtension().appendingPathExtension("pdf"))
+    controller.confirm(original)
+    for _ in 0..<100 where controller.checking { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertTrue(controller.status.contains("changed"))
+    XCTAssertFalse(controller.dispatched)
+    await controller.preview(in: root, name: "Find report in May").value
+    XCTAssertEqual(controller.matches.count, 2)
+    await controller.preview(in: root, name: "Find report dot txt in May.").value
+    XCTAssertEqual(controller.matches, [original])
+  }
+
+  @MainActor
+  func testCopySpecificResultAndRefuseReplacement() async throws {
+    let root = try fixture()
+    let controller = FinderController(authorized: { false })
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    await controller.preview(in: root, name: "Find report").value
+    let may = try XCTUnwrap(controller.matches.last)
+    controller.copyPath(may, to: pasteboard)
+    XCTAssertTrue(pasteboard.string(forType: .string)?.hasSuffix("/May/report.txt") == true)
+    let april = try XCTUnwrap(controller.matches.first)
+    try Data("changed".utf8).write(to: april.url, options: .atomic)
+    controller.copyPath(april, to: pasteboard)
+    XCTAssertTrue(controller.matches.isEmpty)
+    XCTAssertEqual(pasteboard.string(forType: .string), may.url.path)
+  }
+
   func testExactSearchAndReplacement() async throws {
     let root = try fixture()
     let files = try await FinderTarget.search(in: root, name: "report.txt")

@@ -2,20 +2,27 @@
 set -eu
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+name=Reflex
+identifier=io.github.harsheet35.Reflex
+case "${1:-}" in
+    --preview) name="Reflex Quick Find"; identifier="$identifier.QuickFind" ;;
+    "") ;;
+    *) echo "Usage: $0 [--preview]" >&2; exit 2 ;;
+esac
 swift build -c release
-app="$PWD/.build/Reflex.app"
+app="$PWD/.build/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Reflex "$app/Contents/MacOS/"
 ditto .build/release/Reflex_Reflex.bundle "$app/Contents/Resources/Reflex_Reflex.bundle"
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>io.github.harsheet35.Reflex</string>
+<key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleExecutable</key><string>Reflex</string>
-<key>CFBundleName</key><string>Reflex</string>
+<key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>NSMicrophoneUsageDescription</key><string>Transcribe a command on this Mac while you hold the microphone button.</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>NSMicrophoneUsageDescription</key><string>Transcribe commands on this Mac when you activate the microphone.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"

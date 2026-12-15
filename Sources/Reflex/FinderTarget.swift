@@ -27,7 +27,11 @@ struct FinderTarget: Hashable, Sendable {
   }
 
   static func search(in root: URL, name: String) async throws -> [Self] {
-    guard !name.isEmpty, !name.contains("/"), let path = canonical(root)
+    try await search(in: root, query: FileQuery(name: name, parent: nil, literal: true))
+  }
+
+  static func search(in root: URL, query: FileQuery) async throws -> [Self] {
+    guard !query.name.isEmpty, !query.name.contains("/"), let path = canonical(root)
     else { throw CocoaError(.fileReadInvalidFileName) }
     var failed = false
     guard
@@ -45,7 +49,7 @@ struct FinderTarget: Hashable, Sendable {
     for (index, item) in files.enumerated() {
       try Task.checkCancellation()
       guard index < 10000 else { throw CocoaError(.fileReadTooLarge) }
-      guard let url = item as? URL, url.lastPathComponent == name else { continue }
+      guard let url = item as? URL, query.matches(url) else { continue }
       let info = try url.resourceValues(forKeys: [
         .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey,
       ])
