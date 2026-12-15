@@ -2,17 +2,23 @@ import SwiftUI
 
 enum DesktopCommand: Equatable {
   case view(FinderViewMode)
-  case openSelection
+  case openSelection(multiple: Bool)
   case controls
   case show(String)
   case switchTo(String)
 
   init?(_ input: String) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    if ["open selected files", "open these files"].contains(
+      text.lowercased().trimmingCharacters(in: .punctuationCharacters))
+    {
+      self = .openSelection(multiple: true)
+      return
+    }
     if ["open selected file", "open selection", "open this file"].contains(
       text.lowercased().trimmingCharacters(in: .punctuationCharacters))
     {
-      self = .openSelection
+      self = .openSelection(multiple: false)
       return
     }
     if let mode = FinderViewMode(command: text) {
@@ -52,7 +58,8 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false
   @Published private(set) var guide: Guide?
-  @Published private(set) var document: DocumentOpen?
+  @Published private(set) var documents: [DocumentOpen] = []
+  @Published private(set) var openingIndex: Int?
   @Published private(set) var pendingView: ViewChange?
   @Published private(set) var viewReceipt: ViewChange?
   private var viewLocator: ControlLocator?
@@ -63,6 +70,14 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private var toast: NSPanel?
   private var verifying = false
   private let workspace = NSWorkspace.shared
+
+  func requestSelectionReview() {
+    guard panel == nil, !verifying,
+      workspace.frontmostApplication?.bundleIdentifier == "com.apple.finder"
+    else { return }
+    toggle()
+    preview("Open selected files", agentRequest: true)
+  }
 
   func toggle(guideFor app: NSRunningApplication? = nil) {
     if panel != nil {
@@ -100,7 +115,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    if notification.object as? NSPanel === panel { close() }
+    if notification.object as? NSPanel === panel && openingIndex == nil { close() }
   }
 
   func close() {
@@ -115,7 +130,8 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   func reset() {
     voice.cancel()
     guide = nil
-    document = nil
+    documents = []
+    openingIndex = nil
     clearHint()
     suggestion = nil
     thinking = false
@@ -197,7 +213,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
   }
 
-  func preview(_ text: String) {
+  func preview(_ text: String, agentRequest: Bool = false) {
     let previous = guideLocator
     let choices = controls
     reset()
@@ -207,7 +223,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     let command = DesktopCommand(text)
     switch command {
-    case .openSelection:
+    case .openSelection(let multiple):
       guard source.bundleIdentifier == "com.apple.finder" else {
         status = "Select a file in Finder, then reopen Reflex."
         return
@@ -216,19 +232,23 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       status = "Reading Finder selection…"
       lookup = Task {
         do {
-          let selected = try await locator.selectedDocument()
+          let selected = try await locator.selectedDocuments(multiple: multiple)
           try Task.checkCancellation()
           guard current else { throw ControlError.changed }
           viewLocator = locator
-          document = selected
-          status = selected.file.url.deletingLastPathComponent().path
+          documents = selected
+          status =
+            selected.count == 1
+            ? selected[0].file.url.deletingLastPathComponent().path
+            : "Review all files · Open in this order"
+          if agentRequest { status = "Agent request · " + status }
           while true {
             try await Task.sleep(for: .milliseconds(400))
             try await locator.validateSelection(selected)
           }
         } catch {
           guard !Task.isCancelled else { return }
-          let stale = document != nil
+          let stale = !documents.isEmpty
           reset()
           needsAccess = (error as? ControlError) == .permission
           status =
@@ -236,7 +256,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
             ? error.localizedDescription
             : stale
               ? "Selection changed. Preview again."
-              : "Select one TXT, PDF, PNG or JPEG in Finder icon view."
+              : "Select supported files in Finder icon view (TXT, PDF, PNG or JPEG)."
         }
       }
     case .view(let mode):
@@ -307,15 +327,16 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
   }
 
-  func confirmDocument(_ proposal: DocumentOpen) {
-    guard document == proposal, let locator = viewLocator else { return }
+  func confirmDocuments(_ proposals: [DocumentOpen]) {
+    guard !proposals.isEmpty, documents == proposals, !thinking, let locator = viewLocator else {
+      return
+    }
     clearHint()
-    document = nil
     thinking = true
     status = "Checking selection…"
     lookup = Task {
       do {
-        try await locator.validateSelection(proposal)
+        try await locator.validateSelection(proposals)
         try Task.checkCancellation()
         guard current else { throw ControlError.changed }
       } catch {
@@ -325,11 +346,27 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         return
       }
       let anchor = panel?.frame
+      let start = ContinuousClock.now
+      var result = ""
+      for (index, proposal) in proposals.enumerated() {
+        guard !Task.isCancelled else { return }
+        openingIndex = index
+        status = "Opening \(index+1) of \(proposals.count) · \(proposal.app)"
+        let outcome = await proposal.openAndVerify()
+        guard !Task.isCancelled else { return }
+        result = outcome.message
+        if !outcome.verified {
+          if proposals.count > 1 { result = "\(index) verified. " + result }
+          break
+        }
+        if proposals.count > 1 {
+          let elapsed = start.duration(to: .now).components
+          result =
+            "Verified \(index+1) files · \(elapsed.seconds*1000+elapsed.attoseconds/1_000_000_000_000_000) ms"
+        }
+      }
       lookup = nil
-      verifying = true
       close()
-      let result = await proposal.open()
-      verifying = false
       showReceipt(result, at: anchor)
     }
   }

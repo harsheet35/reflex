@@ -19,8 +19,11 @@ struct DocumentOpen: Equatable, Sendable {
 
   // Adapted from Freefall's Executor.performOpen and AXNode.attr (MIT, see ThirdParty).
   @MainActor
-  func open() async -> String {
-    guard unchanged, !Task.isCancelled else { return "File changed. Nothing opened." }
+  func open() async -> String { await openAndVerify().message }
+
+  @MainActor
+  func openAndVerify() async -> (verified: Bool, message: String) {
+    guard unchanged, !Task.isCancelled else { return (false, "File changed. Nothing opened.") }
     let config = NSWorkspace.OpenConfiguration()
     config.activates = true
     config.promptsUserIfNeeded = false
@@ -28,18 +31,18 @@ struct DocumentOpen: Equatable, Sendable {
       let destination = try await NSWorkspace.shared.open(
         [file.url], withApplicationAt: application, configuration: config)
       guard destination.bundleURL?.path == application.path else {
-        return "Could not verify the destination app."
+        return (false, "Could not verify the destination app.")
       }
       let pid = destination.processIdentifier
       let deadline = ContinuousClock.now + .seconds(4)
       while ContinuousClock.now < deadline {
         if destination.isActive, await matchesDocument(pid), destination.isActive {
-          return "Verified · " + file.url.lastPathComponent + " in " + app
+          return (true, "Verified · " + file.url.lastPathComponent + " in " + app)
         }
         try await Task.sleep(for: .milliseconds(100))
       }
-    } catch { return "Opening could not be confirmed. Check " + app + "." }
-    return "Couldn’t verify the document. Check " + app + " before trying again."
+    } catch { return (false, "Opening could not be confirmed. Check " + app + ".") }
+    return (false, "Couldn’t verify the document. Check " + app + " before trying again.")
   }
 
   private func matchesDocument(_ pid: pid_t) async -> Bool {

@@ -45,12 +45,13 @@ final class DocumentTests: XCTestCase {
       }
       let finder = try XCTUnwrap(NSWorkspace.shared.frontmostApplication)
       let locator = ControlLocator(pid: finder.processIdentifier)
-      let proposal = try await locator.selectedDocument()
+      let proposals = try await locator.selectedDocuments(multiple: false)
+      let proposal = try XCTUnwrap(proposals.first)
       guard proposal.file == target else {
         XCTFail("Unexpected file")
         return
       }
-      try await locator.validateSelection(proposal)
+      try await locator.validateSelection(proposals)
       if ext == "txt" {
         let result = await proposal.open()
         XCTAssertTrue(result.hasPrefix("Verified"), result)

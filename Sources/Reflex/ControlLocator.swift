@@ -263,27 +263,37 @@ extension ControlLocator {
 }
 
 extension ControlLocator {
-  func selectedDocument() throws -> DocumentOpen {
-    let window = try focusedWindow()
-    guard let url = FinderSelection.selectedURL(window), url.isFileURL,
-      let path = FinderTarget.canonical(url),
-      (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-      let file = try? FinderTarget(URL(fileURLWithPath: path)),
-      (try? file.url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == false,
-      let proposal = DocumentOpen(file)
-    else { throw ControlError.notFound }
-    documentWindow = window
-    return proposal
+  private func selectedFiles(_ window: AXUIElement) throws -> [FinderTarget] {
+    guard let urls = FinderSelection.selectedURLs(window), !urls.isEmpty else {
+      throw ControlError.notFound
+    }
+    let files = try urls.map { url in
+      guard url.isFileURL, let path = FinderTarget.canonical(url),
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+        let file = try? FinderTarget(URL(fileURLWithPath: path)),
+        (try? file.url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == false
+      else { throw ControlError.notFound }
+      return file
+    }
+    guard Set(files).count == files.count else { throw ControlError.ambiguous }
+    return files.sorted { $0.url.path < $1.url.path }
   }
 
-  func validateSelection(_ proposal: DocumentOpen) throws {
+  func selectedDocuments(multiple: Bool) throws -> [DocumentOpen] {
+    let window = try focusedWindow()
+    let files = try selectedFiles(window)
+    let proposals = files.compactMap(DocumentOpen.init)
+    guard multiple || files.count == 1, proposals.count == files.count,
+      CFEqual(try focusedWindow(), window)
+    else { throw ControlError.notFound }
+    documentWindow = window
+    return proposals
+  }
+
+  func validateSelection(_ proposals: [DocumentOpen]) throws {
     guard let documentWindow, CFEqual(try focusedWindow(), documentWindow),
-      let selected = FinderSelection.selectedURL(documentWindow),
-      selected.isFileURL,
-      (try? selected.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-      FinderTarget.canonical(selected) == proposal.file.url.path,
-      proposal.unchanged, CFEqual(try focusedWindow(), documentWindow),
-      value(app, "AXFrontmost") as? Bool == true
+      try selectedFiles(documentWindow) == proposals.map(\.file),
+      CFEqual(try focusedWindow(), documentWindow), value(app, "AXFrontmost") as? Bool == true
     else { throw ControlError.changed }
   }
 }

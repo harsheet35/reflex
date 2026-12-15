@@ -7,12 +7,13 @@ struct DesktopView: View {
   @State private var text = ""
   @State private var expanded = false
   @AppStorage("localCommandSuggestions") private var local = true
+  @AppStorage("agentPreviews") private var agentPreviews = false
   @FocusState private var focused: Bool
   private let accent = Color(red: 0.41, green: 0.95, blue: 0.81)
   private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
   private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
-    if desktop.document != nil { return 170 }
+    if !desktop.documents.isEmpty { return 155 + CGFloat(desktop.documents.count) * 37 }
     if desktop.pendingView != nil || desktop.viewReceipt != nil { return 160 }
     if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
@@ -104,7 +105,7 @@ struct DesktopView: View {
             }.foregroundStyle(voice.active ? accent : .white)
           }
           if desktop.guide == nil && !text.isEmpty && !voice.active && desktop.suggestion == nil
-            && desktop.target == nil && desktop.document == nil && desktop.pendingView == nil
+            && desktop.target == nil && desktop.documents.isEmpty && desktop.pendingView == nil
             && desktop.viewReceipt == nil
           {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
@@ -140,7 +141,7 @@ struct DesktopView: View {
               Button("Sandbox") { desktop.route?(.sandbox, "") }
               if desktop.source?.bundleIdentifier == "com.apple.finder" {
                 Menu("Finder") {
-                  Button("Open selected file") { submit("Open selected file") }
+                  Button("Open selected files") { submit("Open selected files") }
                   Divider()
                   ForEach(FinderViewMode.allCases, id: \.self) { mode in
                     Button(mode.label.capitalized) { submit("Use " + mode.label) }
@@ -156,7 +157,12 @@ struct DesktopView: View {
               )
               .help("Only unrecognized requests go to \(CommandRouter.model) on localhost.")
               Spacer()
-              Text("Reflex  \(desktop.shortcut)").foregroundStyle(.secondary)
+              Toggle("Agent previews", isOn: $agentPreviews).toggleStyle(.switch).controlSize(
+                .small
+              )
+              .help("Allow local apps to request a Finder preview. You confirm every open.")
+              Spacer()
+              Text(desktop.shortcut).foregroundStyle(.secondary)
             }
           } else {
             if let guide = desktop.guide {
@@ -206,20 +212,39 @@ struct DesktopView: View {
                   }
                 }
               }.frame(height: listHeight)
-            } else if let document = desktop.document {
+            } else if !desktop.documents.isEmpty {
+              let files = desktop.documents
+              ForEach(Array(files.enumerated()), id: \.element.id) { index, document in
+                HStack {
+                  Image(
+                    systemName: index < (desktop.openingIndex ?? 0)
+                      ? "checkmark.circle.fill" : "doc"
+                  )
+                  .foregroundStyle(accent)
+                  Text(document.file.url.lastPathComponent).font(.headline).lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(document.file.url.path)
+                  Spacer()
+                  Text(document.app).foregroundStyle(.secondary)
+                }.frame(height: 29)
+              }
               HStack {
-                Image(systemName: "doc").foregroundStyle(accent)
-                Text(document.file.url.lastPathComponent).font(.headline).lineLimit(1)
-                  .truncationMode(.middle)
-                  .help(document.file.url.path)
-                Spacer()
-                Button("Cancel") {
-                  text = ""
-                  desktop.reset()
-                }
-                Button("Open in " + document.app) { desktop.confirmDocument(document) }
+                if desktop.thinking {
+                  Text("Stop skips remaining files.").foregroundStyle(.secondary)
+                  Spacer()
+                  Button("Stop opening") { desktop.close() }
+                } else {
+                  Text("Local · No model calls").foregroundStyle(.secondary)
+                  Spacer()
+                  Button("Cancel") {
+                    text = ""
+                    desktop.reset()
+                  }
+                  Button(files.count == 1 ? "Open in " + files[0].app : "Open \(files.count) files")
+                  { desktop.confirmDocuments(files) }
                   .keyboardShortcut(.return, modifiers: .command)
                   .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                }
               }
             } else if let change = desktop.pendingView {
               HStack(spacing: 10) {

@@ -10,23 +10,27 @@ enum FinderSelection {
   }
 
   // Finder icon view exposes a selected group. Its image carries the file URL.
-  static func selectedURL(_ window: AXUIElement) -> URL? {
+  static func selectedURLs(_ window: AXUIElement) -> [URL]? {
     var stack = [window]
-    var result: URL?
+    var result: [URL]?
     for _ in 0..<256 {
       guard let element = stack.popLast() else { return result }
       let role = attribute(element, "AXRole") as? String
       if role == "AXList" {
         let selected = attribute(element, "AXSelectedChildren") as? [AXUIElement] ?? []
         if selected.isEmpty { continue }
-        guard selected.count == 1, result == nil else { return nil }
-        let children = attribute(selected[0], "AXChildren") as? [AXUIElement] ?? []
-        let urls = (selected + children).compactMap { node -> URL? in
-          guard attribute(node, "AXSelected") as? Bool == true else { return nil }
-          return attribute(node, "AXURL") as? URL
+        guard selected.count <= 5, result == nil else { return nil }
+        var files: [URL] = []
+        for item in selected {
+          let children = attribute(item, "AXChildren") as? [AXUIElement] ?? []
+          let urls = ([item] + children).compactMap { node -> URL? in
+            guard attribute(node, "AXSelected") as? Bool == true else { return nil }
+            return attribute(node, "AXURL") as? URL
+          }
+          guard urls.count == 1 else { return nil }
+          files.append(urls[0])
         }
-        guard urls.count == 1 else { return nil }
-        result = urls[0]
+        result = files
       } else if ["AXWindow", "AXSplitGroup", "AXScrollArea", "AXGroup"].contains(role) {
         stack += attribute(element, "AXChildren") as? [AXUIElement] ?? []
       }
@@ -55,7 +59,7 @@ enum FinderSelection {
       let window = value as! AXUIElement
       if let pinned, !CFEqual(pinned, window) { return false }
       pinned = window
-      guard let url = selectedURL(window) else {
+      guard let urls = selectedURLs(window), urls.count == 1, let url = urls.first else {
         if previousMatch { return false }
         continue
       }

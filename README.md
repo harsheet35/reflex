@@ -32,6 +32,18 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 | Replay Coding | Check the saved search again. |
 | Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
 
+### Open a selection across apps
+
+Quit other Reflex builds and run `./scripts/run.sh --workflows`. Grant Accessibility to **Reflex Workflows**. In Finder icon view, select up to five supported files, press **⌃⌥⌘J**, then type **Open selected files**. Review every filename, its app and the order. One approval covers the displayed list.
+
+<img src="docs/images/batch.png" width="560" alt="A single approval covering a PDF in Preview and text in TextEdit">
+
+The singular command still requires one file. Unsupported items, ambiguous selection or changes before dispatch invalidate the batch. After approval, Reflex checks each file again before opening, then checks its active app and document path before continuing. **Stop opening** skips remaining files. A request already sent to macOS can finish. Previously opened windows stay open. The receipt measures elapsed time after the initial selection check.
+
+### Agent requests and Freefall
+
+[Optional MCP setup, tested scope and differences from Freefall](docs/FREEFALL.md). Agent previews default to off.
+
 ### Open a document
 
 Quit older Reflex builds to free the shortcut. Run `./scripts/run.sh --documents` and enable **Reflex Documents** in macOS Accessibility. Select one file in Finder icon view, press **⌃⌥⌘J**, and type **Open selected file**. Review the folder, filename and destination app before confirming. Alternatively, use **Find** and choose **Open in TextEdit** or **Open in Preview** on a Quick Find result.

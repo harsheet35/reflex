@@ -23,7 +23,18 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   private var handler: EventHandlerRef?
   private var previousApp: NSRunningApplication?
 
+  @objc private func previewRequest(_ notification: Notification) {
+    guard UserDefaults.standard.bool(forKey: "agentPreviews"), NSApp.modalWindow == nil else {
+      return
+    }
+    desktop.requestSelectionReview()
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(previewRequest(_:)),
+      name: Notification.Name("io.github.harsheet35.Reflex.reviewSelection"), object: nil,
+      suspensionBehavior: .drop)
     finder.onDocumentResult = { [weak self] result in
       guard let self else { return }
       desktop.showReceipt(result, at: panel?.frame)
@@ -110,6 +121,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    DistributedNotificationCenter.default().removeObserver(self)
     if let commandKey { UnregisterEventHotKey(commandKey) }
     if let workspaceKey { UnregisterEventHotKey(workspaceKey) }
     if let desktopKey { UnregisterEventHotKey(desktopKey) }
