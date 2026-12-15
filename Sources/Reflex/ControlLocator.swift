@@ -21,6 +21,7 @@ actor ControlLocator {
   private let app: AXUIElement
   private var prepared: (change: ViewChange, window: AXUIElement, button: AXUIElement)?
   private var verified: (change: ViewChange, window: AXUIElement)?
+  private var documentWindow: AXUIElement?
   private var listedWindow: AXUIElement?
   private var listed: [String: AXUIElement] = [:]
   private var target: (window: AXUIElement, element: AXUIElement, name: String, frame: CGRect)?
@@ -258,5 +259,31 @@ extension ControlLocator {
       }
       return false
     }.value
+  }
+}
+
+extension ControlLocator {
+  func selectedDocument() throws -> DocumentOpen {
+    let window = try focusedWindow()
+    guard let url = FinderSelection.selectedURL(window), url.isFileURL,
+      let path = FinderTarget.canonical(url),
+      (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+      let file = try? FinderTarget(URL(fileURLWithPath: path)),
+      (try? file.url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == false,
+      let proposal = DocumentOpen(file)
+    else { throw ControlError.notFound }
+    documentWindow = window
+    return proposal
+  }
+
+  func validateSelection(_ proposal: DocumentOpen) throws {
+    guard let documentWindow, CFEqual(try focusedWindow(), documentWindow),
+      let selected = FinderSelection.selectedURL(documentWindow),
+      selected.isFileURL,
+      (try? selected.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+      FinderTarget.canonical(selected) == proposal.file.url.path,
+      proposal.unchanged, CFEqual(try focusedWindow(), documentWindow),
+      value(app, "AXFrontmost") as? Bool == true
+    else { throw ControlError.changed }
   }
 }

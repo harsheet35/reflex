@@ -5,6 +5,8 @@ struct FinderTarget: Hashable, Sendable {
   private let device: UInt64
   private let inode: UInt64
   private let created: Date
+  private let modified: Date
+  private let size: UInt64
 
   init(_ file: URL) throws {
     let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
@@ -12,12 +14,16 @@ struct FinderTarget: Hashable, Sendable {
       let device = attributes[.systemNumber] as? NSNumber,
       let inode = attributes[.systemFileNumber] as? NSNumber,
       let created = attributes[.creationDate] as? Date,
+      let modified = attributes[.modificationDate] as? Date,
+      let size = attributes[.size] as? NSNumber,
       Self.canonical(file) == file.path
     else { throw CocoaError(.fileReadUnknown) }
     self.url = file
     self.device = device.uint64Value
     self.inode = inode.uint64Value
     self.created = created
+    self.modified = modified
+    self.size = size.uint64Value
   }
 
   static func canonical(_ url: URL) -> String? {

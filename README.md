@@ -32,9 +32,21 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 | Replay Coding | Check the saved search again. |
 | Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
 
+### Open a document
+
+Quit older Reflex builds to free the shortcut. Run `./scripts/run.sh --documents` and enable **Reflex Documents** in macOS Accessibility. Select one file in Finder icon view, press **⌃⌥⌘J**, and type **Open selected file**. Review the folder, filename and destination app before confirming. Alternatively, use **Find** and choose **Open in TextEdit** or **Open in Preview** on a Quick Find result.
+
+<img src="docs/images/document-preview.png" width="560" alt="Reflex asks to open Field notes.pdf in Preview">
+
+Text files (`.txt`) open in TextEdit. PDFs, PNGs and JPEGs open in Preview. Reflex checks the selection or search results again, then asks macOS to open the file once. The receipt requires the destination app to be active, its focused document URL to resolve to the chosen path, and the file metadata to match. If verification fails, check the app before retrying. Esc can cancel a pending preview. Opening a document may add it to macOS Recents.
+
+The check uses device, inode, creation and modification times, and size. It cannot guarantee unchanged contents or eliminate a race between checking and opening. Finder views that do not expose the selected URL require Quick Find.
+
+To exercise both paths, set `REFLEX_DOCUMENT_FIXTURE` to the canonical path of a disposable folder with `Field notes.txt` and `Field notes.pdf`, then run `swift test --filter DocumentTests`. The test opens both documents and needs Accessibility for the test host.
+
 ### Change a Finder view
 
-Quit earlier Reflex builds to free the shortcut. Run `./scripts/run.sh --actions` and enable **Reflex Actions** in macOS Accessibility. In a Finder window with the view buttons visible, press **⌃⌥⌘J**. Type **Use list view** or choose **…** and **Finder view**. Icon, list, column and gallery are supported with English toolbar labels.
+Quit earlier Reflex builds to free the shortcut. Run `./scripts/run.sh --actions` and enable **Reflex Actions** in macOS Accessibility. In a Finder window with the view buttons visible, press **⌃⌥⌘J**. Type **Use list view** or choose **…** and **Finder**. Icon, list, column and gallery are supported with English toolbar labels.
 
 1. Check the Finder window title, original view and highlighted destination. Edit the command to change it, for example **Actually, gallery view**. Editing drops the previous approval.
 2. Choose **Confirm view** or **⌘Return**. Reflex checks the frontmost app, focused window, title, selected view, button identity and position before sending a single Accessibility press. Finder can remember the view setting.
@@ -206,4 +218,4 @@ The board has an atomic check-and-write operation. Ordinary Mac apps may provide
 
 ### Acknowledgments
 
-The Accessibility action lookup and press helper in [FinderViewMode.swift](Sources/Reflex/FinderViewMode.swift) adapt [Freefall’s AXNode](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/AX.swift). Copyright 2026 Freefall contributors. The [MIT notice](ThirdParty/Freefall-LICENSE.txt) ships with the development app.
+The Accessibility action lookup and press helper in [FinderViewMode.swift](Sources/Reflex/FinderViewMode.swift) adapt [Freefall’s AXNode](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/AX.swift). The document handoff in [DocumentOpen.swift](Sources/Reflex/DocumentOpen.swift) also adapts AXNode attribute access and [Executor.performOpen](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/Executor.swift#L474-L502). Copyright 2026 Freefall contributors. The [MIT notice](ThirdParty/Freefall-LICENSE.txt) ships with the development app.

@@ -23,12 +23,22 @@ final class ViewActionTests: XCTestCase {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     NSWorkspace.shared.open(folder)
-    try await Task.sleep(for: .milliseconds(850))
-    let finder = try XCTUnwrap(NSWorkspace.shared.frontmostApplication)
-    XCTAssertEqual(finder.bundleIdentifier, "com.apple.finder")
+    let finder = try XCTUnwrap(
+      NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
     let locator = ControlLocator(pid: finder.processIdentifier)
-    var preview = try await locator.prepareView(.list)
-    if preview == nil { preview = try await locator.prepareView(.icon) }
+    var preview: ViewChange?
+    let deadline = ContinuousClock.now + .seconds(4)
+    while ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(100))
+      guard finder.isActive else { continue }
+      do {
+        preview = try await locator.prepareView(.list)
+        if preview == nil { preview = try await locator.prepareView(.icon) }
+        if preview?.title == folder.lastPathComponent { break }
+      } catch ControlError.noWindow {
+      } catch ControlError.notFound {
+      } catch ControlError.changed {}
+    }
     let first = try XCTUnwrap(preview)
     guard first.title == folder.lastPathComponent else {
       XCTFail("Unexpected Finder window")

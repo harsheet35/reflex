@@ -148,9 +148,19 @@ struct FinderView: View {
                     .textSelection(.enabled).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Copy path") { finder.copyPath(file) }
-                  .disabled(finder.checking)
-                  .accessibilityLabel("Copy path for " + file.url.path)
+                if let document = DocumentOpen(file) {
+                  Button("Open in " + document.app) { finder.open(document) }
+                    .disabled(finder.checking || permissionNeeded)
+                    .accessibilityLabel("Open " + file.url.path + " in " + document.app)
+                }
+                Button {
+                  finder.copyPath(file)
+                } label: {
+                  Image(systemName: "doc.on.doc")
+                }
+                .help("Copy path")
+                .disabled(finder.checking)
+                .accessibilityLabel("Copy path for " + file.url.path)
                 ApprovalButton(title: "Reveal", handler: finder, proposal: file)
                   .disabled(finder.checking || permissionNeeded)
                   .accessibilityLabel("Reveal " + file.url.path)

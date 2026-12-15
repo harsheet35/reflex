@@ -2,12 +2,19 @@ import SwiftUI
 
 enum DesktopCommand: Equatable {
   case view(FinderViewMode)
+  case openSelection
   case controls
   case show(String)
   case switchTo(String)
 
   init?(_ input: String) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    if ["open selected file", "open selection", "open this file"].contains(
+      text.lowercased().trimmingCharacters(in: .punctuationCharacters))
+    {
+      self = .openSelection
+      return
+    }
     if let mode = FinderViewMode(command: text) {
       self = .view(mode)
       return
@@ -45,6 +52,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false
   @Published private(set) var guide: Guide?
+  @Published private(set) var document: DocumentOpen?
   @Published private(set) var pendingView: ViewChange?
   @Published private(set) var viewReceipt: ViewChange?
   private var viewLocator: ControlLocator?
@@ -107,6 +115,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   func reset() {
     voice.cancel()
     guide = nil
+    document = nil
     clearHint()
     suggestion = nil
     thinking = false
@@ -198,6 +207,38 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     let command = DesktopCommand(text)
     switch command {
+    case .openSelection:
+      guard source.bundleIdentifier == "com.apple.finder" else {
+        status = "Select a file in Finder, then reopen Reflex."
+        return
+      }
+      let locator = ControlLocator(pid: source.processIdentifier)
+      status = "Reading Finder selection…"
+      lookup = Task {
+        do {
+          let selected = try await locator.selectedDocument()
+          try Task.checkCancellation()
+          guard current else { throw ControlError.changed }
+          viewLocator = locator
+          document = selected
+          status = selected.file.url.deletingLastPathComponent().path
+          while true {
+            try await Task.sleep(for: .milliseconds(400))
+            try await locator.validateSelection(selected)
+          }
+        } catch {
+          guard !Task.isCancelled else { return }
+          let stale = document != nil
+          reset()
+          needsAccess = (error as? ControlError) == .permission
+          status =
+            needsAccess
+            ? error.localizedDescription
+            : stale
+              ? "Selection changed. Preview again."
+              : "Select one TXT, PDF, PNG or JPEG in Finder icon view."
+        }
+      }
     case .view(let mode):
       guard source.bundleIdentifier == "com.apple.finder" else {
         status = "Open a Finder window and press \(shortcut) to change its view."
@@ -263,6 +304,33 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         }
       }
     case nil: status = "Try “Show Search” or “Switch to Finder”."
+    }
+  }
+
+  func confirmDocument(_ proposal: DocumentOpen) {
+    guard document == proposal, let locator = viewLocator else { return }
+    clearHint()
+    document = nil
+    thinking = true
+    status = "Checking selection…"
+    lookup = Task {
+      do {
+        try await locator.validateSelection(proposal)
+        try Task.checkCancellation()
+        guard current else { throw ControlError.changed }
+      } catch {
+        guard !Task.isCancelled else { return }
+        reset()
+        status = "Selection changed. Nothing opened."
+        return
+      }
+      let anchor = panel?.frame
+      lookup = nil
+      verifying = true
+      close()
+      let result = await proposal.open()
+      verifying = false
+      showReceipt(result, at: anchor)
     }
   }
 
@@ -436,10 +504,12 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         width: frame.width, height: height), display: true)
   }
 
-  private func showReceipt(_ message: String, at anchor: CGRect?) {
+  func showReceipt(_ message: String, at anchor: CGRect?) {
     guard let anchor else { return }
     let view = NSHostingView(
-      rootView: Text(message).font(.headline).lineLimit(1).foregroundStyle(.white)
+      rootView: Text(message).font(.headline).lineLimit(1).truncationMode(.middle).frame(
+        maxWidth: 510
+      ).fixedSize().foregroundStyle(.white)
         .padding(.horizontal, 18).padding(.vertical, 10).background(
           Color.black.opacity(0.9), in: Capsule()))
     let size = view.fittingSize

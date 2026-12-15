@@ -10,7 +10,7 @@ enum FinderSelection {
   }
 
   // Finder icon view exposes a selected group. Its image carries the file URL.
-  private static func selectedURL(_ window: AXUIElement) -> URL? {
+  static func selectedURL(_ window: AXUIElement) -> URL? {
     var stack = [window]
     var result: URL?
     for _ in 0..<256 {

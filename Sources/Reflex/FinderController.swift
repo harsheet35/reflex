@@ -10,6 +10,7 @@ extension BoardController: ApprovalHandler {}
 
 @MainActor
 final class FinderController: ObservableObject, ApprovalHandler {
+  var onDocumentResult: ((String) -> Void)?
   @Published var draft: String?
   @Published private(set) var matches = [FinderTarget]()
   @Published private(set) var status = "Choose a folder and enter an exact filename."
@@ -89,6 +90,14 @@ final class FinderController: ObservableObject, ApprovalHandler {
   }
 
   func confirm(_ proposal: FinderTarget) {
+    dispatch(proposal, document: nil)
+  }
+
+  func open(_ document: DocumentOpen) {
+    dispatch(document.file, document: document)
+  }
+
+  private func dispatch(_ proposal: FinderTarget, document: DocumentOpen?) {
     guard !checking, !dispatched, let root, let query, matches.contains(proposal) else { return }
     guard authorized() else {
       stop("Accessibility access required. Allow access and preview again.")
@@ -110,6 +119,13 @@ final class FinderController: ObservableObject, ApprovalHandler {
       matches = []
       checking = false
       dispatched = true
+      defer { dispatched = false }
+      if let document {
+        status = "Opening in " + document.app + "…"
+        status = await document.open()
+        onDocumentResult?(status)
+        return
+      }
       status = "Sent to Finder. Checking selection…"
       NSWorkspace.shared.activateFileViewerSelecting([proposal.url])
       let verified = await FinderSelection.verify(proposal)
@@ -117,7 +133,6 @@ final class FinderController: ObservableObject, ApprovalHandler {
         verified
         ? "Verified selection · \(proposal.url.path)"
         : "Sent to Finder. Could not verify selection."
-      dispatched = false
     }
   }
 }

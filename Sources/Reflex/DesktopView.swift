@@ -12,6 +12,7 @@ struct DesktopView: View {
   private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
   private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
+    if desktop.document != nil { return 170 }
     if desktop.pendingView != nil || desktop.viewReceipt != nil { return 160 }
     if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
@@ -103,7 +104,8 @@ struct DesktopView: View {
             }.foregroundStyle(voice.active ? accent : .white)
           }
           if desktop.guide == nil && !text.isEmpty && !voice.active && desktop.suggestion == nil
-            && desktop.target == nil && desktop.pendingView == nil && desktop.viewReceipt == nil
+            && desktop.target == nil && desktop.document == nil && desktop.pendingView == nil
+            && desktop.viewReceipt == nil
           {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
               .foregroundStyle(accent)
@@ -137,7 +139,9 @@ struct DesktopView: View {
               Button("Routines") { desktop.route?(.workspaces, "") }
               Button("Sandbox") { desktop.route?(.sandbox, "") }
               if desktop.source?.bundleIdentifier == "com.apple.finder" {
-                Menu("Finder view") {
+                Menu("Finder") {
+                  Button("Open selected file") { submit("Open selected file") }
+                  Divider()
                   ForEach(FinderViewMode.allCases, id: \.self) { mode in
                     Button(mode.label.capitalized) { submit("Use " + mode.label) }
                   }
@@ -202,6 +206,21 @@ struct DesktopView: View {
                   }
                 }
               }.frame(height: listHeight)
+            } else if let document = desktop.document {
+              HStack {
+                Image(systemName: "doc").foregroundStyle(accent)
+                Text(document.file.url.lastPathComponent).font(.headline).lineLimit(1)
+                  .truncationMode(.middle)
+                  .help(document.file.url.path)
+                Spacer()
+                Button("Cancel") {
+                  text = ""
+                  desktop.reset()
+                }
+                Button("Open in " + document.app) { desktop.confirmDocument(document) }
+                  .keyboardShortcut(.return, modifiers: .command)
+                  .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+              }
             } else if let change = desktop.pendingView {
               HStack(spacing: 10) {
                 Text(change.from.label.capitalized).foregroundStyle(.secondary)

@@ -24,6 +24,10 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   private var previousApp: NSRunningApplication?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    finder.onDocumentResult = { [weak self] result in
+      guard let self else { return }
+      desktop.showReceipt(result, at: panel?.frame)
+    }
     desktop.route = { [weak self] destination, text in
       guard let self else { return }
       desktop.close()
