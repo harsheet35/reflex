@@ -7,6 +7,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   @Published private(set) var registered = false
   @Published private(set) var desktopRegistered = false
   @Published private(set) var workspacesRegistered = false
+  let routines = Bundle.main.bundleIdentifier?.hasSuffix(".Routines") == true
   private var workspaceKey: EventHotKeyRef?
   private let workspaces = WorkspaceController()
   private var workspacePanel: NSPanel?
@@ -46,7 +47,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
     guard result == noErr else { return }
     workspacesRegistered =
       RegisterEventHotKey(
-        UInt32(kVK_ANSI_W), UInt32(cmdKey | optionKey | controlKey),
+        UInt32(routines ? kVK_ANSI_R : kVK_ANSI_W), UInt32(cmdKey | optionKey | controlKey),
         EventHotKeyID(signature: 0x5246_4C58, id: 3), GetApplicationEventTarget(), 0, &workspaceKey)
       == noErr
     registered =
@@ -100,7 +101,9 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    guard notification.object as? NSPanel === workspacePanel else { return }
+    guard !workspaces.choosingFolder, notification.object as? NSPanel === workspacePanel else {
+      return
+    }
     if !workspaces.focusing { workspaces.cancel() }
     hideWorkspaces()
   }

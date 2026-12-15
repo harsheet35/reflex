@@ -42,7 +42,8 @@ private struct Workspace: View {
           quickFind.toggleWorkspaces()
         } label: {
           Label(
-            quickFind.workspacesRegistered ? "Workspaces   ⌃⌥⌘W" : "Workspaces",
+            quickFind.workspacesRegistered
+              ? (quickFind.routines ? "Routines   ⌃⌥⌘R" : "Workspaces   ⌃⌥⌘W") : "Workspaces",
             systemImage: "square.grid.2x2")
         }.disabled(busy)
         Button {

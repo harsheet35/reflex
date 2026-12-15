@@ -71,6 +71,10 @@ final class WorkspaceController: ObservableObject {
   @Published private(set) var preview: [AppWorkspace.Step] = []
   @Published private(set) var status = ""
   @Published private(set) var busy = false
+  @Published private(set) var files: [FinderTarget] = []
+  @Published private(set) var selected: FinderTarget?
+  private var search: RoutineSearch?
+  var choosingFolder = false
   private(set) var focusing = false
   private let defaults: UserDefaults
   private var task: Task<Void, Never>?
@@ -120,6 +124,51 @@ final class WorkspaceController: ObservableObject {
     } catch { status = error.localizedDescription }
   }
 
+  func review(_ routine: Routine, folder: URL?) {
+    guard !busy else { return }
+    guard let query = routine.file else {
+      review(routine.workspace)
+      return
+    }
+    cancel()
+    guard let folder else {
+      status = "Choose a search folder, then preview again."
+      return
+    }
+    guard let request = RoutineSearch(folder: folder, query: query, day: routine.day) else {
+      status = "Choose an existing, readable search folder."
+      return
+    }
+    status = "Finding matching files…"
+    busy = true
+    task = Task {
+      defer {
+        busy = false
+        task = nil
+      }
+      do {
+        let results = try await request.matches()
+        try Task.checkCancellation()
+        guard !results.isEmpty else {
+          status = "No matching files. Check the name, folder or date."
+          return
+        }
+        preview = try routine.workspace.review()
+        search = request
+        files = results
+        selected = results.count == 1 ? results.first : nil
+        status = ""
+      } catch {
+        if !Task.isCancelled { status = error.localizedDescription }
+      }
+    }
+  }
+
+  func choose(_ file: FinderTarget) {
+    guard !busy, files.contains(file) else { return }
+    selected = file
+  }
+
   func cancel() {
     if busy {
       task?.cancel()
@@ -128,12 +177,20 @@ final class WorkspaceController: ObservableObject {
       status = ""
     }
     preview = []
+    search = nil
+    files = []
+    selected = nil
   }
 
-  func start() {
+  func start(pasteboard: NSPasteboard = .general) {
     guard !busy, let focus = preview.first else { return }
     let steps = preview
-    preview = []
+    let request = search
+    let matches = files
+    let file = selected
+    guard request == nil || file != nil else { return }
+    let clipboardVersion = file == nil ? nil : pasteboard.changeCount
+    cancel()
     busy = true
     status = "Checking apps…"
     task = Task {
@@ -146,6 +203,13 @@ final class WorkspaceController: ObservableObject {
       var sent = false
       do {
         try Task.checkCancellation()
+        if let request {
+          guard try await request.matches() == matches else {
+            status = "Files changed. Preview again before starting."
+            return
+          }
+          try Task.checkCancellation()
+        }
         for step in steps { try step.check() }
         var companions: [(WorkspaceApp, NSRunningApplication)] = []
         for step in steps.dropFirst() {
@@ -183,12 +247,31 @@ final class WorkspaceController: ObservableObject {
           if NSWorkspace.shared.frontmostApplication == front { break }
           try await Task.sleep(for: .milliseconds(60))
         }
+        if let request {
+          guard try await request.matches() == matches else {
+            status = "Apps started, but files changed. No path copied."
+            return
+          }
+          try Task.checkCancellation()
+        }
         guard NSWorkspace.shared.frontmostApplication == front, try focus.app.resolve() == front
         else {
           throw WorkspaceError.changed(focus.app.name)
         }
         for (app, running) in companions {
           guard try app.resolve() == running else { throw WorkspaceError.changed(app.name) }
+        }
+        if let file {
+          guard pasteboard.changeCount == clipboardVersion else {
+            status = "Apps started. You copied something else, so the clipboard was left alone."
+            return
+          }
+          pasteboard.clearContents()
+          status =
+            pasteboard.setString(file.url.path, forType: .string)
+            ? "Verified \(steps.count) apps. Copied the path to \(file.url.lastPathComponent)."
+            : "Apps started. Couldn’t copy the path."
+          return
         }
         status = "Last run verified \(steps.count) apps and brought \(focus.app.name) forward."
       } catch {

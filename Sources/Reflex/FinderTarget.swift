@@ -30,7 +30,9 @@ struct FinderTarget: Hashable, Sendable {
     try await search(in: root, query: FileQuery(name: name, parent: nil, literal: true))
   }
 
-  static func search(in root: URL, query: FileQuery) async throws -> [Self] {
+  static func search(in root: URL, query: FileQuery, modified: DateInterval? = nil) async throws
+    -> [Self]
+  {
     guard !query.name.isEmpty, !query.name.contains("/"), let path = canonical(root)
     else { throw CocoaError(.fileReadInvalidFileName) }
     var failed = false
@@ -54,6 +56,13 @@ struct FinderTarget: Hashable, Sendable {
         .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey,
       ])
       if info.isRegularFile == true && info.isSymbolicLink != true && info.isAliasFile != true {
+        if let modified {
+          guard
+            let date = try url.resourceValues(forKeys: [.contentModificationDateKey])
+              .contentModificationDate
+          else { throw CocoaError(.fileReadUnknown) }
+          guard date >= modified.start && date < modified.end else { continue }
+        }
         found.append(try Self(url))
       }
     }

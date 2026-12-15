@@ -7,8 +7,43 @@ struct WorkspaceView: View {
   @State private var editing = false
   @State private var available: [WorkspaceApp] = []
   @State private var query = ""
+  @StateObject private var voice = Voice()
+  @State private var folderPath = ""
+  private var folder: URL? {
+    let path = (folderPath as NSString).expandingTildeInPath
+    guard path.hasPrefix("/") else { return nil }
+    return URL(fileURLWithPath: path, isDirectory: true)
+  }
   @State private var deleting = false
   @FocusState private var focused: Bool
+
+  private func submit(_ text: String) {
+    voice.cancel()
+    query = text
+    if let routine = Routine(text, saved: controller.saved) {
+      draft = routine.workspace
+      controller.review(routine, folder: folder)
+    } else if let item = controller.saved.first(where: {
+      $0.name.caseInsensitiveCompare(text) == .orderedSame
+    }) {
+      review(item)
+    }
+  }
+
+  private func chooseFolder() {
+    let picker = NSOpenPanel()
+    picker.canChooseFiles = false
+    picker.canChooseDirectories = true
+    picker.prompt = "Search here"
+    picker.directoryURL = folder
+    controller.choosingFolder = true
+    defer { controller.choosingFolder = false }
+    if picker.runModal() == .OK {
+      folderPath = picker.url?.path ?? folderPath
+      controller.cancel()
+      focused = true
+    }
+  }
 
   private func edit(_ item: AppWorkspace) {
     controller.cancel()
@@ -30,6 +65,10 @@ struct WorkspaceView: View {
   }
 
   private func back() {
+    if voice.active {
+      voice.cancel()
+      return
+    }
     if deleting {
       deleting = false
       return
@@ -41,7 +80,6 @@ struct WorkspaceView: View {
     if editing || !controller.preview.isEmpty {
       controller.cancel()
       editing = false
-      query = ""
       focused = true
     } else {
       dismiss()
@@ -61,7 +99,8 @@ struct WorkspaceView: View {
         Label("Workspaces", systemImage: "square.grid.2x2").font(.title2.bold())
         Spacer()
         Button(
-          controller.busy ? "Stop" : (editing || !controller.preview.isEmpty ? "Back" : "Close")
+          controller.busy || voice.active
+            ? "Stop" : (editing || !controller.preview.isEmpty ? "Back" : "Close")
         ) { back() }
         .keyboardShortcut(.cancelAction)
       }
@@ -93,6 +132,7 @@ struct WorkspaceView: View {
       Spacer(minLength: 0)
     }.padding(22).frame(width: 550, height: 484, alignment: .topLeading)
       .onAppear { focused = true }
+      .onDisappear { voice.cancel() }
   }
 
   @ViewBuilder private var library: some View {
@@ -108,19 +148,68 @@ struct WorkspaceView: View {
           .controlSize(.large)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
+      let routine = Routine(query, saved: controller.saved)
       let matches = controller.saved.filter {
-        query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
+        if let routine { return routine.workspace.id == $0.id }
+        return query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
       }
       HStack {
-        TextField("Find a workspace", text: $query).focused($focused).controlSize(.large)
+        TextField(
+          "Find a workspace or enter a command",
+          text: Binding(
+            get: { query },
+            set: {
+              voice.cancel()
+              controller.cancel()
+              query = $0
+            })
+        ).focused($focused).controlSize(.large)
           .onSubmit {
-            if matches.count == 1 { review(matches[0]) }
+            if !voice.active {
+              if routine == nil && matches.count == 1 { review(matches[0]) } else { submit(query) }
+            }
           }
+        if #available(macOS 26, *) {
+          Button {
+            if voice.active {
+              voice.release()
+            } else {
+              controller.cancel()
+              voice.begin(final: submit)
+            }
+          } label: {
+            Image(systemName: voice.active ? "stop.fill" : "mic.fill")
+          }
+          .accessibilityLabel(voice.active ? "Finish dictation" : "Dictate command")
+        }
+        Button("Preview") { submit(query) }.disabled(
+          voice.active
+            || (routine == nil
+              && !matches.contains(where: { $0.name.caseInsensitiveCompare(query) == .orderedSame }))
+        )
+      }
+      if !voice.feedback.isEmpty { Text(voice.feedback).lineLimit(2) }
+      HStack {
+        Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+        TextField("Search folder, e.g. ~/Documents", text: $folderPath)
+          .onChange(of: folderPath) { controller.cancel() }
+          .onSubmit { if routine != nil { submit(query) } }
+        Button("Browse…") { chooseFolder() }
         Button("New workspace") { edit(AppWorkspace()) }
+      }.disabled(voice.active)
+      if let routine, routine.file != nil {
+        Text("Preview checks the file before starting \(routine.workspace.name).").foregroundStyle(
+          .secondary)
+      } else {
+        Text("Try “Start \(controller.saved[0].name) and find yesterday’s report”").foregroundStyle(
+          .secondary
+        ).lineLimit(2)
       }
       ScrollView {
         VStack(spacing: 8) {
-          if matches.isEmpty { Text("No matching workspaces.").foregroundStyle(.secondary) }
+          if matches.isEmpty {
+            Text("No matching workspace. Use its saved name.").foregroundStyle(.secondary)
+          }
           ForEach(matches) { item in
             HStack {
               ForEach(item.apps.prefix(3)) { icon($0) }
@@ -131,8 +220,9 @@ struct WorkspaceView: View {
               }
               Spacer()
               Button("Edit") { edit(item) }
-              Button("Review") { review(item) }
-            }.padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+              if routine == nil { Button("Review") { review(item) } }
+            }.disabled(voice.active).padding(10).background(
+              .quaternary, in: RoundedRectangle(cornerRadius: 12))
           }
         }
       }
@@ -199,27 +289,60 @@ struct WorkspaceView: View {
         let closed = controller.preview.filter { $0.running == nil }.count
         Text(closed == 0 ? "All apps running" : "\(closed) to open").foregroundStyle(.secondary)
       }
-      ForEach(controller.preview) { step in
-        HStack {
-          icon(step.app)
-          Text(step.app.name).fontWeight(.medium).lineLimit(1).help(step.app.url.path)
-          Spacer()
-          let main = draft.apps.first == step.app
-          Text(
-            main
-              ? (step.running == nil ? "Open and focus" : "Bring forward")
-              : (step.running == nil ? "Open in background" : "Already running")
-          ).foregroundStyle(.secondary)
-        }.padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+      ScrollView {
+        VStack(alignment: .leading, spacing: 8) {
+          if !controller.files.isEmpty {
+            Text(
+              controller.files.count == 1
+                ? "Path to copy" : "Choose one of \(controller.files.count) files"
+            ).font(.headline)
+            ForEach(controller.files, id: \.self) { file in
+              Button {
+                controller.choose(file)
+              } label: {
+                HStack {
+                  Image(
+                    systemName: controller.selected == file ? "checkmark.circle.fill" : "circle"
+                  )
+                  .foregroundStyle(controller.selected == file ? Color.accentColor : .secondary)
+                  Text(file.url.path).multilineTextAlignment(.leading).fixedSize(
+                    horizontal: false, vertical: true)
+                  Spacer()
+                }.padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+              }.buttonStyle(.plain).accessibilityAddTraits(
+                controller.selected == file ? .isSelected : [])
+            }
+          }
+          ForEach(controller.preview) { step in
+            HStack {
+              icon(step.app)
+              Text(step.app.name).fontWeight(.medium).lineLimit(1).help(step.app.url.path)
+              Spacer()
+              let main = draft.apps.first == step.app
+              Text(
+                main
+                  ? (step.running == nil ? "Open and focus" : "Bring forward")
+                  : (step.running == nil ? "Open in background" : "Already running")
+              ).foregroundStyle(.secondary)
+            }.padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+          }
+        }
       }
-      Spacer(minLength: 0)
       Text("Stop skips remaining steps. Apps already opened stay open.").font(.callout)
         .foregroundStyle(.secondary)
       HStack {
-        Button("Edit") { edit(draft) }
+        if controller.files.isEmpty {
+          Button("Edit") { edit(draft) }
+        } else {
+          Text("Replaces clipboard contents").font(.caption)
+        }
         Spacer()
-        Button("Start workspace") { controller.start() }.buttonStyle(.borderedProminent)
-          .keyboardShortcut(.return, modifiers: .command)
+        Button(controller.files.isEmpty ? "Start workspace" : "Start and copy path") {
+          controller.start()
+        }.disabled(!controller.files.isEmpty && controller.selected == nil).buttonStyle(
+          .borderedProminent
+        )
+        .keyboardShortcut(.return, modifiers: .command)
       }
     }
   }

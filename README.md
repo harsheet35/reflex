@@ -15,6 +15,20 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
 
+## Routines
+
+Run `./scripts/run.sh --routines` and press **⌃⌥⌘R**. This separate build uses its own workspace library. The default build includes the same commands under **⌃⌥⌘W**.
+
+1. Create a workspace called **Coding** with two open apps. Choose **Save and review**, then **Back**.
+2. Browse to a small folder or paste its absolute path. Type or dictate “Start my Coding workspace and find yesterday’s report” and choose **Preview**.
+3. Pick a match if several appear. Review the file path and apps. **Start and copy path** starts the workspace and replaces the clipboard with the selected path after checking the result. **Back** discards the preview. Stop cannot recall launches already sent to macOS.
+
+Local rules recognize **Start** or **Launch**, a saved name, and an optional **and find** or **then find** clause. Try “Launch Coding then find report.txt in May” to narrow by immediate parent folder. Today and yesterday use local calendar days and file modification time. Search matches an exact filename or stem, skips hidden files and package contents, and stops after 10,000 entries.
+
+Reflex checks the matches again before starting apps and before copying. If the matches change or another copy occurs during startup, Reflex skips copying. It never opens the matched file. These checks are separate from macOS launch and clipboard operations, so a change can still occur between checks.
+
+Run `REFLEX_ROUTINE_TEST=1 swift test --filter WorkspaceTests` to exercise Finder and Calculator with temporary reports and a private pasteboard. This test can change the foreground app.
+
 ## Workspaces
 
 Run `./scripts/run.sh --workspaces` to install a separate development build at `.build/Reflex Workspaces.app`. Existing builds keep their permissions. If another app owns the shortcut, choose **Workspaces** from the sandbox toolbar.
