@@ -1,0 +1,209 @@
+import AppKit
+
+struct WorkspaceApp: Codable, Equatable, Identifiable {
+  let id: String
+  let url: URL
+  let name: String
+}
+
+extension WorkspaceApp {
+  init?(_ app: NSRunningApplication) {
+    guard app.activationPolicy == .regular, !app.isTerminated, app != .current,
+      let id = app.bundleIdentifier, let url = app.bundleURL, let name = app.localizedName,
+      url.pathExtension == "app"
+    else { return nil }
+    self.init(id: id, url: url, name: name)
+  }
+
+  func resolve() throws -> NSRunningApplication? {
+    guard url.isFileURL, url.pathExtension == "app", Bundle(url: url)?.bundleIdentifier == id,
+      FileManager.default.fileExists(atPath: url.path)
+    else { throw WorkspaceError.changed(name) }
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter {
+      !$0.isTerminated
+    }
+    if running.isEmpty { return nil }
+    guard running.count == 1, let app = running.first, WorkspaceApp(app) == self else {
+      throw WorkspaceError.changed(name)
+    }
+    return app
+  }
+}
+
+enum WorkspaceError: LocalizedError {
+  case changed(String)
+  case invalid
+  var errorDescription: String? {
+    switch self {
+    case .changed(let name): "\(name) changed or is unavailable. Review the apps again."
+    case .invalid: "Choose 2 to 5 different apps and a workspace name."
+    }
+  }
+}
+
+struct AppWorkspace: Codable, Equatable, Identifiable {
+  var id = UUID()
+  var name = ""
+  var apps: [WorkspaceApp] = []
+
+  struct Step: Identifiable {
+    let app: WorkspaceApp
+    let running: NSRunningApplication?
+    var id: String { app.id }
+    func check() throws {
+      guard try app.resolve() == running, running?.isTerminated != true else {
+        throw WorkspaceError.changed(app.name)
+      }
+    }
+  }
+
+  func review() throws -> [Step] {
+    guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      (2...5).contains(apps.count), Set(apps.map(\.id)).count == apps.count
+    else { throw WorkspaceError.invalid }
+    return try apps.map { Step(app: $0, running: try $0.resolve()) }
+  }
+}
+
+@MainActor
+final class WorkspaceController: ObservableObject {
+  @Published private(set) var saved: [AppWorkspace]
+  @Published private(set) var preview: [AppWorkspace.Step] = []
+  @Published private(set) var status = ""
+  @Published private(set) var busy = false
+  private(set) var focusing = false
+  private let defaults: UserDefaults
+  private var task: Task<Void, Never>?
+  private static let key = "appWorkspaces"
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    saved =
+      defaults.data(forKey: Self.key).flatMap {
+        try? JSONDecoder().decode([AppWorkspace].self, from: $0)
+      } ?? []
+  }
+
+  private func store(_ updated: [AppWorkspace]) {
+    do {
+      defaults.set(try JSONEncoder().encode(updated), forKey: Self.key)
+      saved = updated
+    } catch { status = "Couldn’t save this workspace." }
+  }
+
+  func remove(_ workspace: AppWorkspace) {
+    guard !busy else { return }
+    cancel()
+    store(saved.filter { $0.id != workspace.id })
+  }
+
+  func review(_ workspace: AppWorkspace, save: Bool = false) {
+    guard !busy else { return }
+    cancel()
+    do {
+      var item = workspace
+      item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+      let steps = try item.review()
+      if save {
+        guard
+          !saved.contains(where: {
+            $0.id != item.id && $0.name.caseInsensitiveCompare(item.name) == .orderedSame
+          })
+        else {
+          status = "That name is taken. Choose another."
+          return
+        }
+        store([item] + saved.filter { $0.id != item.id })
+        guard saved.first == item else { return }
+      }
+      preview = steps
+    } catch { status = error.localizedDescription }
+  }
+
+  func cancel() {
+    if busy {
+      task?.cancel()
+      status = "Stopped. Apps already requested may still open."
+    } else {
+      status = ""
+    }
+    preview = []
+  }
+
+  func start() {
+    guard !busy, let focus = preview.first else { return }
+    let steps = preview
+    preview = []
+    busy = true
+    status = "Checking apps…"
+    task = Task {
+      defer {
+        focusing = false
+        busy = false
+        task = nil
+      }
+      var opened: [String] = []
+      var sent = false
+      do {
+        try Task.checkCancellation()
+        for step in steps { try step.check() }
+        var companions: [(WorkspaceApp, NSRunningApplication)] = []
+        for step in steps.dropFirst() {
+          try Task.checkCancellation()
+          try focus.check()
+          try step.check()
+          if let running = step.running {
+            companions.append((step.app, running))
+            continue
+          }
+          status = "Opening \(step.app.name)…"
+          sent = true
+          let result = try await open(step.app, activate: false)
+          try Task.checkCancellation()
+          guard try step.app.resolve() == result else {
+            throw WorkspaceError.changed(step.app.name)
+          }
+          opened.append(step.app.name)
+          companions.append((step.app, result))
+        }
+        try Task.checkCancellation()
+        for (app, running) in companions {
+          guard try app.resolve() == running else { throw WorkspaceError.changed(app.name) }
+        }
+        try focus.check()
+        status = "Focusing \(focus.app.name)…"
+        sent = true
+        focusing = true
+        let front = try await open(focus.app, activate: true)
+        try Task.checkCancellation()
+        guard focus.running == nil || focus.running == front else {
+          throw WorkspaceError.changed(focus.app.name)
+        }
+        for _ in 0..<25 {
+          if NSWorkspace.shared.frontmostApplication == front { break }
+          try await Task.sleep(for: .milliseconds(60))
+        }
+        guard NSWorkspace.shared.frontmostApplication == front, try focus.app.resolve() == front
+        else {
+          throw WorkspaceError.changed(focus.app.name)
+        }
+        for (app, running) in companions {
+          guard try app.resolve() == running else { throw WorkspaceError.changed(app.name) }
+        }
+        status = "Last run verified \(steps.count) apps and brought \(focus.app.name) forward."
+      } catch {
+        guard !Task.isCancelled else { return }
+        let partial = opened.isEmpty ? "" : "Opened \(opened.joined(separator:", ")). "
+        status = partial + (sent ? "Run incomplete. " : "") + error.localizedDescription
+      }
+    }
+  }
+
+  private func open(_ app: WorkspaceApp, activate: Bool) async throws -> NSRunningApplication {
+    let config = NSWorkspace.OpenConfiguration()
+    config.activates = activate
+    config.createsNewApplicationInstance = false
+    config.promptsUserIfNeeded = false
+    return try await NSWorkspace.shared.openApplication(at: app.url, configuration: config)
+  }
+}

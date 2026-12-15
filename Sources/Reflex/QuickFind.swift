@@ -3,9 +3,13 @@ import Carbon
 import SwiftUI
 
 @MainActor
-final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
+final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
   @Published private(set) var registered = false
   @Published private(set) var desktopRegistered = false
+  @Published private(set) var workspacesRegistered = false
+  private var workspaceKey: EventHotKeyRef?
+  private let workspaces = WorkspaceController()
+  private var workspacePanel: NSPanel?
   private let desktop = DesktopController()
   private var desktopKey: EventHotKeyRef?
   let finder = FinderController()
@@ -26,16 +30,25 @@ final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
           GetEventParameter(
             event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
             nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr, id.signature == 0x5246_4C58,
-          (1...2).contains(id.id)
+          (1...3).contains(id.id)
         else { return OSStatus(eventNotHandledErr) }
-        let desktop = id.id == 2
+        let shortcut = id.id
         MainActor.assumeIsolated {
           let owner = Unmanaged<QuickFind>.fromOpaque(context).takeUnretainedValue()
-          if desktop { owner.toggleDesktop() } else { owner.toggle() }
+          switch shortcut {
+          case 3: owner.toggleWorkspaces()
+          case 2: owner.toggleDesktop()
+          default: owner.toggle()
+          }
         }
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     guard result == noErr else { return }
+    workspacesRegistered =
+      RegisterEventHotKey(
+        UInt32(kVK_ANSI_W), UInt32(cmdKey | optionKey | controlKey),
+        EventHotKeyID(signature: 0x5246_4C58, id: 3), GetApplicationEventTarget(), 0, &workspaceKey)
+      == noErr
     registered =
       RegisterEventHotKey(
         UInt32(kVK_ANSI_F), UInt32(cmdKey | optionKey | controlKey),
@@ -48,9 +61,48 @@ final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    if let workspaceKey { UnregisterEventHotKey(workspaceKey) }
     if let desktopKey { UnregisterEventHotKey(desktopKey) }
     if let key { UnregisterEventHotKey(key) }
     if let handler { RemoveEventHandler(handler) }
+  }
+
+  func toggleWorkspaces() {
+    guard NSApp.modalWindow == nil else { return }
+    if workspacePanel != nil {
+      workspaces.cancel()
+      hideWorkspaces()
+      return
+    }
+    desktop.close()
+    if panel?.isKeyWindow == true { dismiss() }
+    let window = NSPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 550, height: 484),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.title = "Reflex Workspaces"
+    window.isFloatingPanel = true
+    window.hidesOnDeactivate = true
+    window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    window.delegate = self
+    window.contentView = NSHostingView(
+      rootView: WorkspaceView(controller: workspaces) { [weak self] in self?.hideWorkspaces() })
+    window.center()
+    workspacePanel = window
+    NSApp.activate()
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  private func hideWorkspaces() {
+    let window = workspacePanel
+    workspacePanel = nil
+    window?.delegate = nil
+    window?.orderOut(nil)
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    guard notification.object as? NSPanel === workspacePanel else { return }
+    if !workspaces.focusing { workspaces.cancel() }
+    hideWorkspaces()
   }
 
   func toggleDesktop() {

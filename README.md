@@ -1,6 +1,6 @@
 # Reflex
 
-Press **⌃⌥⌘K** to highlight a button in the current window or preview an app switch. Press **⌃⌥⌘F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
+Press **⌃⌥⌘W** to start a saved group of apps. Press **⌃⌥⌘K** to highlight a button in the current window or preview an app switch. Press **⌃⌥⌘F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
@@ -14,6 +14,17 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
+
+## Workspaces
+
+Run `./scripts/run.sh --workspaces` to install a separate development build at `.build/Reflex Workspaces.app`. Existing builds keep their permissions. If another app owns the shortcut, choose **Workspaces** from the sandbox toolbar.
+
+1. Open the apps you want to use together. Press **⌃⌥⌘W** and choose **Create workspace**. Name it, pick two to five apps, and choose the main app.
+2. **Save and review** stores the group locally. Review which apps will open and which will stay running. **Start workspace** or **⌘Return** approves this run only.
+3. Reflex requests background launches for missing companion apps, then brings the main app forward. Reopen the panel to see the result. Search by name and press Return when one workspace matches to preview it again.
+4. Escape discards a preview or stops remaining steps. Apps already requested can still open. Reflex never quits apps or rearranges windows. Choose **Edit** to update or remove a group.
+
+Workspaces use macOS Launch Services without Accessibility, a microphone or a model. The app saves workspace names, app names, bundle identifiers and paths in local preferences. Replay checks the paths, identifiers and running instances again. Review again after a change. If an app moves, remove it from the group and pick it again while running. An app can change between a check and dispatch, ignore a background launch request or take focus. A verified run means the apps were running and the main app was frontmost at readback. It makes no guarantee about individual windows or documents.
 
 ## Desktop
 

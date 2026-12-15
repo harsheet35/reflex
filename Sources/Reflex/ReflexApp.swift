@@ -39,6 +39,13 @@ private struct Workspace: View {
         Label("Sandbox", systemImage: "rectangle.3.group").font(.headline)
         Spacer()
         Button {
+          quickFind.toggleWorkspaces()
+        } label: {
+          Label(
+            quickFind.workspacesRegistered ? "Workspaces   ⌃⌥⌘W" : "Workspaces",
+            systemImage: "square.grid.2x2")
+        }.disabled(busy)
+        Button {
           quickFind.toggleDesktop()
         } label: {
           Label(
