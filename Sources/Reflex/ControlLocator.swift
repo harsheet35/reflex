@@ -1,3 +1,5 @@
+import FreefallClient
+import FreefallCore
 import AppKit
 import ApplicationServices
 import Foundation
@@ -19,7 +21,7 @@ enum ControlError: LocalizedError {
 // Keep synchronous Accessibility calls off the command panel's UI thread.
 actor ControlLocator {
   private let app: AXUIElement
-  private var prepared: (change: ViewChange, window: AXUIElement, button: AXUIElement)?
+  private var prepared: (change: ViewChange, window: AXUIElement, button: AXUIElement, snapshot: ElementSnapshot)?
   private var verified: (change: ViewChange, window: AXUIElement)?
   private var documentWindow: AXUIElement?
   private var listedWindow: AXUIElement?
@@ -218,7 +220,8 @@ extension ControlLocator {
       let bounds = frame(button), visible(button, at: bounds)
     else { throw ControlError.notFound }
     let change = ViewChange(title: state.title, from: state.selected, to: mode, frame: bounds)
-    prepared = (change, state.window, button)
+    guard let snapshot = ElementReader.snapshot(AXNode(button)) else { throw ControlError.changed }
+    prepared = (change, state.window, button, snapshot)
     return change
   }
 
@@ -246,7 +249,11 @@ extension ControlLocator {
     try Task.checkCancellation()
     verified = nil
     // A timeout can still mean Finder received the press. Never send it twice.
-    _ = button.pressViewButton()
+    let executor = FreefallClient.Executor(
+      mode: .background, targetApp: "com.apple.finder", poster: AXOnlyPoster())
+    try Task.checkCancellation()
+    _ = executor.executeElement(
+      .pressElement(n: 1), node: AXNode(button), expected: pending.snapshot, mapping: nil)
     return await Task {
       for _ in 0..<12 {
         if let after = try? finderState(), CFEqual(after.window, pending.window),

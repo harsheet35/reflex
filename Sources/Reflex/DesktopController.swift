@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum DesktopCommand: Equatable {
+  case insert(String)
   case view(FinderViewMode)
   case openSelection(multiple: Bool)
   case controls
@@ -9,6 +10,12 @@ enum DesktopCommand: Equatable {
 
   init?(_ input: String) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let verb = text.split(whereSeparator: { $0.isWhitespace }).first,
+      ["type", "insert"].contains(verb.lowercased())
+    {
+      self = .insert(String(text.dropFirst(verb.count).drop(while: { $0.isWhitespace })))
+      return
+    }
     if ["open selected files", "open these files"].contains(
       text.lowercased().trimmingCharacters(in: .punctuationCharacters))
     {
@@ -60,6 +67,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   @Published private(set) var guide: Guide?
   @Published private(set) var documents: [DocumentOpen] = []
   @Published private(set) var openingIndex: Int?
+  @Published private(set) var insertion: TextInsertion?
   @Published private(set) var pendingView: ViewChange?
   @Published private(set) var viewReceipt: ViewChange?
   private var viewLocator: ControlLocator?
@@ -135,6 +143,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     clearHint()
     suggestion = nil
     thinking = false
+    insertion = nil
     pendingView = nil
     viewReceipt = nil
     viewLocator = nil
@@ -223,6 +232,34 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     let command = DesktopCommand(text)
     switch command {
+    case .insert(let content):
+      guard TextInsertion.valid(content) else {
+        status = "Type one line of up to 120 characters."
+        return
+      }
+      guard source.bundleIdentifier == "com.apple.TextEdit" else {
+        status = "Open a .txt file in TextEdit and place the cursor at the end."
+        return
+      }
+      guard AXIsProcessTrusted() else {
+        needsAccess = true
+        status = "Allow Accessibility to insert text."
+        return
+      }
+      let proposal = TextInsertion(pid: source.processIdentifier, text: content)
+      thinking = true
+      status = "Checking TextEdit…"
+      lookup = Task {
+        let url = try? await proposal.preview()
+        guard !Task.isCancelled else { return }
+        thinking = false
+        guard current, let url else {
+          status = "Place the cursor at the end of a saved .txt file in TextEdit."
+          return
+        }
+        insertion = proposal
+        status = "Append to " + url.lastPathComponent + " · TextEdit"
+      }
     case .openSelection(let multiple):
       guard source.bundleIdentifier == "com.apple.finder" else {
         status = "Select a file in Finder, then reopen Reflex."
@@ -324,6 +361,31 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         }
       }
     case nil: status = "Try “Show Search” or “Switch to Finder”."
+    }
+  }
+
+  func confirmInsertion(_ proposal: TextInsertion) {
+    guard insertion === proposal, current, !thinking else { return }
+    insertion = nil
+    thinking = true
+    status = "Checking document and cursor…"
+    let anchor = panel?.frame
+    lookup = Task {
+      let verified = try? await proposal.insert()
+      if Task.isCancelled {
+        if let verified {
+          showReceipt(
+            verified ? "Text inserted in TextEdit." : "Check TextEdit. Insertion unverified.",
+            at: anchor)
+        }
+        return
+      }
+      thinking = false
+      switch verified {
+      case .some(true): status = "Verified in TextEdit. Reflex didn’t save the file."
+      case .some(false): status = "Check TextEdit. Couldn’t verify the insertion."
+      case nil: status = "Document or cursor changed. Nothing inserted."
+      }
     }
   }
 

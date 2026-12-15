@@ -14,6 +14,7 @@ struct DesktopView: View {
   private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
     if !desktop.documents.isEmpty { return 155 + CGFloat(desktop.documents.count) * 37 }
+    if desktop.insertion != nil { return 232 }
     if desktop.pendingView != nil || desktop.viewReceipt != nil { return 160 }
     if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
@@ -106,7 +107,7 @@ struct DesktopView: View {
           }
           if desktop.guide == nil && !text.isEmpty && !voice.active && desktop.suggestion == nil
             && desktop.target == nil && desktop.documents.isEmpty && desktop.pendingView == nil
-            && desktop.viewReceipt == nil
+            && desktop.viewReceipt == nil && desktop.insertion == nil
           {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
               .foregroundStyle(accent)
@@ -147,6 +148,12 @@ struct DesktopView: View {
                     Button(mode.label.capitalized) { submit("Use " + mode.label) }
                   }
                 }.fixedSize()
+              } else if desktop.source?.bundleIdentifier == "com.apple.TextEdit" {
+                Button("Insert text") {
+                  text = "Type "
+                  expanded = false
+                  focused = true
+                }
               } else if let sample = desktop.suggestedSwitch {
                 Button(sample) { submit(sample) }
               }
@@ -245,6 +252,22 @@ struct DesktopView: View {
                   .keyboardShortcut(.return, modifiers: .command)
                   .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                 }
+              }
+            } else if let proposal = desktop.insertion {
+              ScrollView {
+                Text(verbatim: proposal.text).font(.body.monospaced())
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }.frame(height: 66)
+              HStack {
+                Label("Freefall · On this Mac", systemImage: "lock").foregroundStyle(accent)
+                Spacer()
+                Button("Cancel") {
+                  text = ""
+                  desktop.reset()
+                }
+                Button("Insert text") { desktop.confirmInsertion(proposal) }
+                  .keyboardShortcut(.return, modifiers: .command)
+                  .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
               }
             } else if let change = desktop.pendingView {
               HStack(spacing: 10) {

@@ -1,0 +1,3 @@
+[submodule "ThirdParty/Freefall"]
+	path = ThirdParty/Freefall
+	url = https://github.com/walidboulanouar/freefall.git

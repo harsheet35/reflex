@@ -17,12 +17,15 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
 
+The macOS build links Freefall directly. The run and check scripts initialize its pinned Git submodule on first use. For raw SwiftPM commands, run `git submodule update --init ThirdParty/Freefall` first.
+
 ## Command bar
 
 Reflex opens at the top of the screen. Drag the bar by its background. Press **Return** to preview, **Esc** to dismiss, or use **…** for Files, Routines, Sandbox and the Ollama switch. The mic starts and finishes a dictation. Partial text appears below the bar. Only the final transcript enters routing.
 
 | Try | Result |
 | --- | --- |
+| Type Reviewed by Sam | Preview an append to the active TextEdit .txt file. |
 | Use list view | Preview a Finder view change, confirm once and check the result. |
 | Switch to Finder | Check the target and confirm with **⌘Return**. A brief message reports the result. |
 | Show controls | List visible, uniquely named buttons in the current window. Choose one to highlight it. |
@@ -31,6 +34,12 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 | Start Coding | Review a saved workspace in Routines. |
 | Replay Coding | Check the saved search again. |
 | Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
+
+### Native Freefall actions
+
+Quit other Reflex builds, run `./scripts/run.sh --native` and allow **Reflex Native** in System Settings > Privacy & Security > Accessibility. This separate build leaves older app bundles in place.
+
+In TextEdit, open a disposable saved .txt file and place the cursor at the end. Press **⌃⌥⌘J**, type **Type Reviewed by Sam**, then press **Return**. Review the filename and literal text. Choose **Insert text** or **Cancel**. Reflex verifies the edit in memory. TextEdit controls autosave. See [execution limits and tests](docs/FREEFALL.md).
 
 ### Open a selection across apps
 
@@ -230,4 +239,4 @@ The board has an atomic check-and-write operation. Ordinary Mac apps may provide
 
 ### Acknowledgments
 
-The Accessibility action lookup and press helper in [FinderViewMode.swift](Sources/Reflex/FinderViewMode.swift) adapt [Freefall’s AXNode](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/AX.swift). The document handoff in [DocumentOpen.swift](Sources/Reflex/DocumentOpen.swift) also adapts AXNode attribute access and [Executor.performOpen](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/Executor.swift#L474-L502). Copyright 2026 Freefall contributors. The [MIT notice](ThirdParty/Freefall-LICENSE.txt) ships with the development app.
+The macOS app links [FreefallCore and FreefallClient](ThirdParty/Freefall) for Finder and TextEdit actions. The document handoff in [DocumentOpen.swift](Sources/Reflex/DocumentOpen.swift) also adapts AXNode attribute access and [Executor.performOpen](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/Executor.swift#L474-L502). Copyright 2026 Freefall contributors. The [MIT notice](ThirdParty/Freefall-LICENSE.txt) ships with the development app.

@@ -1,3 +1,4 @@
+import FreefallClient
 import ApplicationServices
 import Foundation
 
@@ -29,18 +30,6 @@ struct ViewChange: Equatable, Sendable {
   let frame: CGRect
 }
 
-// Adapted from Freefall's AXNode.actions and perform in FreefallClient/AX.swift.
-// MIT, copyright 2026 Freefall contributors. See ThirdParty/Freefall-LICENSE.txt.
 extension AXUIElement {
-  var supportsPress: Bool {
-    var names: CFArray?
-    guard AXUIElementCopyActionNames(self, &names) == .success,
-      let actions = names as? [String]
-    else { return false }
-    return actions.contains(kAXPressAction)
-  }
-
-  func pressViewButton() -> AXError {
-    AXUIElementPerformAction(self, kAXPressAction as CFString)
-  }
+  var supportsPress: Bool { AXNode(self).actions.contains(kAXPressAction) }
 }
