@@ -19,6 +19,8 @@ private struct BoardView: NSViewRepresentable {
 
 private struct Workspace: View {
   @StateObject private var board = BoardController()
+  @StateObject private var finder = FinderController()
+  @State private var showFinder = false
   @State private var text = ""
   @FocusState private var focused: Bool
 
@@ -26,6 +28,22 @@ private struct Workspace: View {
   private var paused: Bool { board.session.pending == nil && !board.resolving }
 
   var body: some View {
+    VStack(spacing: 0) {
+      Picker("Workspace", selection: $showFinder) {
+        Text("Sandbox").tag(false)
+        Text("Finder").tag(true)
+      }
+      .pickerStyle(.segmented).labelsHidden().frame(width: 240).padding(10)
+      .disabled(busy || finder.dispatched)
+      .onChange(of: showFinder) {
+        if !paused { board.stop() }
+      }
+      if showFinder { FinderView(finder: finder) } else { sandbox }
+    }
+    .frame(minWidth: 780, minHeight: 670)
+  }
+
+  private var sandbox: some View {
     VStack(spacing: 0) {
       BoardView(web: board.web)
       VStack(alignment: .leading, spacing: 16) {
@@ -51,8 +69,7 @@ private struct Workspace: View {
           .textFieldStyle(.plain).font(.title3).focused($focused)
           .onSubmit { submit(text) }
           if let pending = board.session.pending {
-            Button("Confirm move") { board.confirm(pending) }
-              .buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
+            ApprovalButton(title: "Confirm move", handler: board, proposal: pending)
           } else {
             Button("Preview") { submit(text) }.disabled(text.isEmpty)
           }
@@ -73,7 +90,6 @@ private struct Workspace: View {
       .background(Color(red: 0.075, green: 0.12, blue: 0.12))
       .environment(\.colorScheme, .dark)
     }
-    .frame(minWidth: 780, minHeight: 670)
     .onAppear { focused = true }
   }
 
