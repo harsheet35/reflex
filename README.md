@@ -23,6 +23,7 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 
 | Try | Result |
 | --- | --- |
+| Use list view | Preview a Finder view change, confirm once and check the result. |
 | Switch to Finder | Check the target and confirm with **⌘Return**. A brief message reports the result. |
 | Show controls | List visible, uniquely named buttons in the current window. Choose one to highlight it. |
 | Highlight Search | Point to a named control in the active window. Requires Accessibility. |
@@ -30,6 +31,22 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 | Start Coding | Review a saved workspace in Routines. |
 | Replay Coding | Check the saved search again. |
 | Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
+
+### Change a Finder view
+
+Quit earlier Reflex builds to free the shortcut. Run `./scripts/run.sh --actions` and enable **Reflex Actions** in macOS Accessibility. In a Finder window with the view buttons visible, press **⌃⌥⌘J**. Type **Use list view** or choose **…** and **Finder view**. Icon, list, column and gallery are supported with English toolbar labels.
+
+1. Check the Finder window title, original view and highlighted destination. Edit the command to change it, for example **Actually, gallery view**. Editing drops the previous approval.
+2. Choose **Confirm view** or **⌘Return**. Reflex checks the frontmost app, focused window, title, selected view, button identity and position before sending a single Accessibility press. Finder can remember the view setting.
+3. Reflex reads the selected view back. **Preview restore** checks the current state and prepares the previous view for a fresh confirmation. It is available while the receipt remains open.
+
+<img src="docs/images/view-preview.png" width="560" alt="Reflex previews a Finder change from Icon View to List View">
+
+<img src="docs/images/view-verified.png" width="560" alt="Reflex verifies List View and offers a restore preview">
+
+**Esc** cancels pending work. Once Finder receives a press, Stop cannot retract it. Reflex checks the result without retrying the press. Accessibility checks and presses are separate operations. The window title is not a persistent folder identifier, and a matching selection cannot prove who changed it. This feature only targets Finder toolbar view controls. It never clicks coordinates, opens files or presses arbitrary buttons.
+
+To exercise changes, stale approvals, cancellation and restore in a temporary folder, run `REFLEX_VIEW_TEST=1 swift test --filter ViewActionTests`. Keep Finder in front during the test. The test host needs Accessibility.
 
 ### Explore an unfamiliar window
 
@@ -185,3 +202,8 @@ Use Node 22+ for the independent board tests. The Swift tests exercise parsing, 
 The Swift package exposes only ReflexCore and its tests on non-macOS hosts. Run `swift test` there. Windows and Linux desktop adapters and mobile clients remain future work.
 
 The board has an atomic check-and-write operation. Ordinary Mac apps may provide much weaker guarantees. This is a development build. The roadmap describes future capabilities.
+
+
+### Acknowledgments
+
+The Accessibility action lookup and press helper in [FinderViewMode.swift](Sources/Reflex/FinderViewMode.swift) adapt [Freefall’s AXNode](https://github.com/walidboulanouar/freefall/blob/2f7aa07bdc65e59bf2c5cd8bcf36132e975fa900/app/Sources/FreefallClient/AX.swift). Copyright 2026 Freefall contributors. The [MIT notice](ThirdParty/Freefall-LICENSE.txt) ships with the development app.

@@ -1,12 +1,17 @@
 import SwiftUI
 
 enum DesktopCommand: Equatable {
+  case view(FinderViewMode)
   case controls
   case show(String)
   case switchTo(String)
 
   init?(_ input: String) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let mode = FinderViewMode(command: text) {
+      self = .view(mode)
+      return
+    }
     if text.lowercased() == "show controls" {
       self = .controls
       return
@@ -40,6 +45,9 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false
   @Published private(set) var guide: Guide?
+  @Published private(set) var pendingView: ViewChange?
+  @Published private(set) var viewReceipt: ViewChange?
+  private var viewLocator: ControlLocator?
   private var guideLocator: ControlLocator?
   private var caption: NSPanel?
   private var ring: NSPanel?
@@ -102,6 +110,9 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     clearHint()
     suggestion = nil
     thinking = false
+    pendingView = nil
+    viewReceipt = nil
+    viewLocator = nil
     guideLocator = nil
     controls = []
     target = nil
@@ -187,6 +198,12 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     let command = DesktopCommand(text)
     switch command {
+    case .view(let mode):
+      guard source.bundleIdentifier == "com.apple.finder" else {
+        status = "Open a Finder window and press \(shortcut) to change its view."
+        return
+      }
+      prepareView(mode, using: ControlLocator(pid: source.processIdentifier))
     case .switchTo(let name):
       guard let match = matchingApp(name) else {
         status = "Use the full name of one open app."
@@ -246,6 +263,81 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         }
       }
     case nil: status = "Try “Show Search” or “Switch to Finder”."
+    }
+  }
+
+  private func prepareView(
+    _ mode: FinderViewMode, using locator: ControlLocator, restoring receipt: ViewChange? = nil
+  ) {
+    status = "Checking Finder…"
+    lookup = Task {
+      do {
+        let change = try await locator.prepareView(mode, restoring: receipt)
+        try Task.checkCancellation()
+        guard current else { throw ControlError.changed }
+        guard let change else {
+          status = "Finder is already in \(mode.label)."
+          return
+        }
+        viewLocator = locator
+        pendingView = change
+        status = "Finder · \(change.title)"
+        highlight(change.frame, name: "Use " + mode.label)
+        while true {
+          try await Task.sleep(for: .milliseconds(400))
+          try await locator.checkView(change)
+        }
+      } catch {
+        guard !Task.isCancelled else { return }
+        if pendingView != nil {
+          reset()
+          status = "Finder changed. Preview again."
+          return
+        }
+        needsAccess = (error as? ControlError) == .permission
+        status =
+          needsAccess
+          ? error.localizedDescription
+          : "Can’t verify this Finder window. Check the toolbar and try again."
+      }
+    }
+  }
+
+  func restoreView(_ receipt: ViewChange) {
+    guard receipt == viewReceipt, let locator = viewLocator, current else { return }
+    reset()
+    prepareView(receipt.from, using: locator, restoring: receipt)
+  }
+
+  func confirmView(_ change: ViewChange) {
+    guard change == pendingView, let locator = viewLocator else { return }
+    clearHint()
+    pendingView = nil
+    let anchor = panel?.frame
+    thinking = true
+    status = "Checking \(change.to.label) in Finder…"
+    lookup = Task {
+      defer { if !Task.isCancelled { thinking = false } }
+      do {
+        try Task.checkCancellation()
+        guard current else { throw ControlError.changed }
+        let applied = try await locator.applyView(change)
+        if Task.isCancelled {
+          showReceipt(
+            applied ? "Finder changed to " + change.to.label : "Check Finder. Result unverified.",
+            at: anchor)
+          return
+        }
+        guard applied else {
+          status = "Couldn’t verify the result. Check Finder before trying again."
+          return
+        }
+        viewReceipt = change
+        status = "Verified · \(change.title) is in \(change.to.label)."
+      } catch {
+        guard !Task.isCancelled else { return }
+        status = "Finder changed. No press sent. Preview again."
+      }
     }
   }
 

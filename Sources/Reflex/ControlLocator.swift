@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -18,6 +19,8 @@ enum ControlError: LocalizedError {
 // Keep synchronous Accessibility calls off the command panel's UI thread.
 actor ControlLocator {
   private let app: AXUIElement
+  private var prepared: (change: ViewChange, window: AXUIElement, button: AXUIElement)?
+  private var verified: (change: ViewChange, window: AXUIElement)?
   private var listedWindow: AXUIElement?
   private var listed: [String: AXUIElement] = [:]
   private var target: (window: AXUIElement, element: AXUIElement, name: String, frame: CGRect)?
@@ -153,5 +156,107 @@ actor ControlLocator {
       matches(target.element, target.name), frame(target.element) == target.frame
     else { return false }
     return visible(target.element, at: target.frame)
+  }
+}
+
+extension ControlLocator {
+  private struct ViewState {
+    let window: AXUIElement
+    let title: String
+    let selected: FinderViewMode
+    let buttons: [FinderViewMode: AXUIElement]
+  }
+
+  private func finderState() throws -> ViewState {
+    var pid: pid_t = 0
+    let window = try focusedWindow()
+    guard AXUIElementGetPid(app, &pid) == .success,
+      NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder",
+      value(app, "AXFrontmost") as? Bool == true,
+      value(window, "AXIdentifier") as? String == "FinderWindow",
+      let title = value(window, "AXTitle") as? String, !title.isEmpty,
+      let children = value(window, "AXChildren") as? [AXUIElement],
+      let toolbar = children.first(where: { value($0, "AXRole") as? String == "AXToolbar" })
+    else { throw ControlError.changed }
+    var buttons: [FinderViewMode: AXUIElement] = [:]
+    var selected: [FinderViewMode] = []
+    var stack = [toolbar]
+    while let node = stack.popLast() {
+      try Task.checkCancellation()
+      if let role = value(node, "AXRole") as? String,
+        ["AXToolbar", "AXGroup", "AXRadioGroup"].contains(role)
+      {
+        stack += value(node, "AXChildren") as? [AXUIElement] ?? []
+        continue
+      }
+      guard value(node, "AXRole") as? String == "AXRadioButton",
+        let mode = FinderViewMode.allCases.first(where: { matches(node, $0.label) })
+      else { continue }
+      guard buttons[mode] == nil, let active = value(node, "AXValue") as? Bool else {
+        throw ControlError.ambiguous
+      }
+      buttons[mode] = node
+      if active { selected.append(mode) }
+    }
+    guard selected.count == 1, let current = selected.first else { throw ControlError.notFound }
+    return ViewState(window: window, title: title, selected: current, buttons: buttons)
+  }
+
+  func prepareView(_ mode: FinderViewMode, restoring receipt: ViewChange? = nil) throws
+    -> ViewChange?
+  {
+    prepared = nil
+    let state = try finderState()
+    if let receipt {
+      guard let verified, verified.change == receipt, CFEqual(verified.window, state.window),
+        state.title == receipt.title, state.selected == receipt.to, mode == receipt.from
+      else { throw ControlError.changed }
+    }
+    guard state.selected != mode else { return nil }
+    guard let button = state.buttons[mode], button.supportsPress,
+      let bounds = frame(button), visible(button, at: bounds)
+    else { throw ControlError.notFound }
+    let change = ViewChange(title: state.title, from: state.selected, to: mode, frame: bounds)
+    prepared = (change, state.window, button)
+    return change
+  }
+
+  private func checkedButton(_ change: ViewChange) throws -> AXUIElement {
+    guard let pending = prepared, pending.change == change else { throw ControlError.changed }
+    let state = try finderState()
+    guard CFEqual(state.window, pending.window), state.title == change.title,
+      state.selected == change.from, let button = state.buttons[change.to],
+      CFEqual(button, pending.button), frame(button) == change.frame,
+      visible(button, at: change.frame), value(button, "AXEnabled") as? Bool == true,
+      button.supportsPress, CFEqual(try focusedWindow(), pending.window),
+      value(app, "AXFrontmost") as? Bool == true
+    else { throw ControlError.changed }
+    return button
+  }
+
+  func checkView(_ change: ViewChange) throws {
+    _ = try checkedButton(change)
+  }
+
+  func applyView(_ change: ViewChange) async throws -> Bool {
+    let button = try checkedButton(change)
+    guard let pending = prepared else { throw ControlError.changed }
+    prepared = nil
+    try Task.checkCancellation()
+    verified = nil
+    // A timeout can still mean Finder received the press. Never send it twice.
+    _ = button.pressViewButton()
+    return await Task {
+      for _ in 0..<12 {
+        if let after = try? finderState(), CFEqual(after.window, pending.window),
+          after.title == change.title, after.selected == change.to
+        {
+          verified = (change, after.window)
+          return true
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+      return false
+    }.value
   }
 }

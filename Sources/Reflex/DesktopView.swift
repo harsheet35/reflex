@@ -12,6 +12,7 @@ struct DesktopView: View {
   private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
   private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
+    if desktop.pendingView != nil || desktop.viewReceipt != nil { return 160 }
     if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
     if expanded { return 162 }
@@ -102,7 +103,7 @@ struct DesktopView: View {
             }.foregroundStyle(voice.active ? accent : .white)
           }
           if desktop.guide == nil && !text.isEmpty && !voice.active && desktop.suggestion == nil
-            && desktop.target == nil
+            && desktop.target == nil && desktop.pendingView == nil && desktop.viewReceipt == nil
           {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
               .foregroundStyle(accent)
@@ -135,7 +136,15 @@ struct DesktopView: View {
               Button("Files") { desktop.route?(.files, "") }
               Button("Routines") { desktop.route?(.workspaces, "") }
               Button("Sandbox") { desktop.route?(.sandbox, "") }
-              if let sample = desktop.suggestedSwitch { Button(sample) { submit(sample) } }
+              if desktop.source?.bundleIdentifier == "com.apple.finder" {
+                Menu("Finder view") {
+                  ForEach(FinderViewMode.allCases, id: \.self) { mode in
+                    Button(mode.label.capitalized) { submit("Use " + mode.label) }
+                  }
+                }.fixedSize()
+              } else if let sample = desktop.suggestedSwitch {
+                Button(sample) { submit(sample) }
+              }
             }.controlSize(.large)
             HStack {
               Toggle("Local Ollama suggestions", isOn: $local).toggleStyle(.switch).controlSize(
@@ -193,6 +202,34 @@ struct DesktopView: View {
                   }
                 }
               }.frame(height: listHeight)
+            } else if let change = desktop.pendingView {
+              HStack(spacing: 10) {
+                Text(change.from.label.capitalized).foregroundStyle(.secondary)
+                Image(systemName: "arrow.right").foregroundStyle(accent)
+                Text(change.to.label.capitalized).fontWeight(.semibold)
+                Spacer()
+                Button("Cancel") {
+                  text = ""
+                  desktop.reset()
+                }
+                Button("Confirm view") { desktop.confirmView(change) }
+                  .keyboardShortcut(.return, modifiers: .command)
+                  .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+              }
+            } else if let receipt = desktop.viewReceipt {
+              HStack {
+                Label("Finder confirmed the change", systemImage: "checkmark.circle.fill")
+                  .foregroundStyle(accent)
+                Spacer()
+                Button("Preview restore") {
+                  text = "Use " + receipt.from.label
+                  desktop.restoreView(receipt)
+                }.help("Check Finder before restoring " + receipt.from.label)
+                Button("Done") {
+                  text = ""
+                  desktop.reset()
+                }
+              }
             } else if let target = desktop.target {
               HStack {
                 Button("Confirm switch to \(target.localizedName ?? "app")") { desktop.confirm() }
