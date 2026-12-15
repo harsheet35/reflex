@@ -18,6 +18,8 @@ enum ControlError: LocalizedError {
 // Keep synchronous Accessibility calls off the command panel's UI thread.
 actor ControlLocator {
   private let app: AXUIElement
+  private var listedWindow: AXUIElement?
+  private var listed: [String: AXUIElement] = [:]
   private var target: (window: AXUIElement, element: AXUIElement, name: String, frame: CGRect)?
 
   init(pid: pid_t) {
@@ -52,15 +54,19 @@ actor ControlLocator {
     return CGRect(origin: origin, size: size)
   }
 
-  private func matches(_ node: AXUIElement, _ label: String) -> Bool {
+  private func names(_ node: AXUIElement) -> [String] {
     guard let role = value(node, "AXRole") as? String,
       ["AXButton", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXMenuButton"].contains(role)
-    else { return false }
-    return ["AXTitle", "AXDescription"].contains { key in
-      guard let name = value(node, key) as? String else { return false }
-      return name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(label)
-        == .orderedSame
+    else { return [] }
+    return ["AXTitle", "AXDescription"].compactMap { key in
+      guard let name = value(node, key) as? String else { return nil }
+      let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed.isEmpty ? nil : trimmed
     }
+  }
+
+  private func matches(_ node: AXUIElement, _ label: String) -> Bool {
+    names(node).contains { $0.caseInsensitiveCompare(label) == .orderedSame }
   }
 
   private func visible(_ node: AXUIElement, at rect: CGRect) -> Bool {
@@ -78,9 +84,7 @@ actor ControlLocator {
     return false
   }
 
-  func locate(_ label: String) throws -> CGRect {
-    target = nil
-    let window = try focusedWindow()
+  private func walk(_ window: AXUIElement, visit: (AXUIElement) throws -> Void) throws {
     var stack = [window]
     let deadline = ContinuousClock.now + .seconds(3)
     var count = 0
@@ -88,13 +92,7 @@ actor ControlLocator {
       try Task.checkCancellation()
       count += 1
       guard count <= 600, ContinuousClock.now < deadline else { throw ControlError.incomplete }
-      if matches(node, label), let bounds = frame(node), visible(node, at: bounds) {
-        guard target == nil else {
-          target = nil
-          throw ControlError.ambiguous
-        }
-        target = (window, node, label, bounds)
-      }
+      try visit(node)
       var children: CFTypeRef?
       let result = AXUIElementCopyAttributeValue(node, "AXChildren" as CFString, &children)
       switch result {
@@ -103,7 +101,49 @@ actor ControlLocator {
       default: throw ControlError.incomplete
       }
     }
+  }
+
+  func controls() throws -> [String] {
+    let window = try focusedWindow()
+    listedWindow = window
+    listed = [:]
+    var seen = Set<String>()
+    var duplicates = Set<String>()
+    var choices: [(String, CGRect)] = []
+    try walk(window) { node in
+      let labels = names(node)
+      guard let name = labels.first, name.count <= 60,
+        let bounds = frame(node), visible(node, at: bounds)
+      else { return }
+      for key in Set(labels.map { $0.lowercased() }) where !seen.insert(key).inserted {
+        duplicates.insert(key)
+      }
+      listed[name] = node
+      choices.append((name, bounds))
+    }
+    guard CFEqual(try focusedWindow(), window) else { throw ControlError.changed }
+    return choices.filter { !duplicates.contains($0.0.lowercased()) }
+      .sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }.map { $0.0 }
+  }
+
+  func locate(_ label: String) throws -> CGRect {
+    target = nil
+    let window = try focusedWindow()
+    try walk(window) { node in
+      if matches(node, label), let bounds = frame(node), visible(node, at: bounds) {
+        guard target == nil else {
+          target = nil
+          throw ControlError.ambiguous
+        }
+        target = (window, node, label, bounds)
+      }
+    }
     guard let target else { throw ControlError.notFound }
+    if let listedWindow {
+      guard CFEqual(window, listedWindow), let listedElement = listed[label],
+        CFEqual(listedElement, target.element)
+      else { throw ControlError.changed }
+    }
     guard try valid() else { throw ControlError.changed }
     return target.frame
   }

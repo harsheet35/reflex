@@ -6,6 +6,8 @@ import XCTest
 final class DesktopTests: XCTestCase {
   func testExplicitCommands() {
     XCTAssertEqual(DesktopCommand(" Switch to Activity Monitor "), .switchTo("Activity Monitor"))
+    XCTAssertEqual(DesktopCommand("Show controls"), .controls)
+    XCTAssertEqual(DesktopCommand("Highlight controls"), .show("controls"))
     XCTAssertEqual(DesktopCommand("SHOW Search"), .show("Search"))
     XCTAssertEqual(DesktopCommand("Highlight  Add Tags"), .show("Add Tags"))
     for text in ["switch to ", "don't switch to Finder", "click Search", "show", "confirm"] {
@@ -50,6 +52,26 @@ final class DesktopTests: XCTestCase {
       _ = try await locator.locate(UUID().uuidString)
       XCTFail("Unexpected match")
     } catch ControlError.notFound {}
+    let snapshot = ControlLocator(pid: finder.processIdentifier)
+    let names = try await snapshot.controls()
+    XCTAssertTrue(names.contains("Search"))
+    if ProcessInfo.processInfo.environment["REFLEX_TIMINGS"] == "1" {
+      var lists: [Duration] = []
+      var lookups: [Duration] = []
+      for _ in 0..<30 {
+        let start = ContinuousClock.now
+        let controls = try await snapshot.controls()
+        let listed = ContinuousClock.now
+        XCTAssertTrue(controls.contains("Search"))
+        _ = try await snapshot.locate("Search")
+        lists.append(start.duration(to: listed))
+        lookups.append(listed.duration(to: .now))
+      }
+      for (name, samples) in [("list", lists), ("resolve", lookups)] {
+        let sorted = samples.sorted()
+        print("Finder AX \(name) n=30 p50=\(sorted[14]) p95=\(sorted[28])")
+      }
+    }
     let desktop = DesktopController()
     desktop.toggle()
     defer { desktop.close() }
@@ -57,7 +79,12 @@ final class DesktopTests: XCTestCase {
     desktop.reset()
     try await Task.sleep(for: .milliseconds(400))
     XCTAssertFalse(desktop.status.contains("Showing"))
-    desktop.preview("Show Search")
+    desktop.submit("Show controls", useModel: false)
+    for _ in 0..<40 where desktop.status.hasPrefix("Looking") {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertTrue(desktop.controls.contains("Search"), desktop.status)
+    desktop.preview("Highlight Search")
     for _ in 0..<40 where desktop.status.hasPrefix("Looking") {
       try await Task.sleep(for: .milliseconds(100))
     }
@@ -66,16 +93,27 @@ final class DesktopTests: XCTestCase {
       NSApp.windows.contains {
         $0.isVisible && $0.ignoresMouseEvents && $0.frame.width == frame.width + 10
       })
+    XCTAssertTrue(
+      NSApp.windows.contains {
+        $0.title == "Reflex Guide" && $0.isVisible && $0.ignoresMouseEvents
+      })
     XCTAssertEqual(workspace.frontmostApplication, finder)
     let other = folder.appendingPathComponent("other")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
     let second = other.appendingPathComponent("second.txt")
     try Data().write(to: second)
     try await reveal(second)
+    do {
+      _ = try await snapshot.locate("Search")
+      XCTFail("A new window must not inherit the first selection")
+    } catch ControlError.changed {
+    } catch ControlError.notFound {}
+
     for _ in 0..<15 where desktop.status.hasPrefix("Showing") {
       try await Task.sleep(for: .milliseconds(100))
     }
     XCTAssertFalse(desktop.status.hasPrefix("Showing"))
+    XCTAssertFalse(NSApp.windows.contains { $0.title == "Reflex Guide" && $0.isVisible })
     XCTAssertFalse(
       NSApp.windows.contains {
         $0.isVisible && $0.ignoresMouseEvents && $0.frame.width == frame.width + 10

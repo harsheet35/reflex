@@ -1,11 +1,16 @@
 import SwiftUI
 
 enum DesktopCommand: Equatable {
+  case controls
   case show(String)
   case switchTo(String)
 
   init?(_ input: String) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.lowercased() == "show controls" {
+      self = .controls
+      return
+    }
     for prefix in ["switch to ", "show ", "highlight "] where text.lowercased().hasPrefix(prefix) {
       let name = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
       guard !name.isEmpty else { return nil }
@@ -32,13 +37,17 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private(set) var source: NSRunningApplication?
   let voice = Voice()
   private var panel: NSPanel?
+  @Published private(set) var controls: [String] = []
+  @Published private(set) var showing = false
+  private var guideLocator: ControlLocator?
+  private var caption: NSPanel?
   private var ring: NSPanel?
   private var lookup: Task<Void, Never>?
   private var toast: NSPanel?
   private var verifying = false
   private let workspace = NSWorkspace.shared
 
-  func toggle() {
+  func toggle(guideFor app: NSRunningApplication? = nil) {
     if panel != nil {
       close()
       return
@@ -59,7 +68,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     window.hidesOnDeactivate = false
     window.level = .floating
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-    let host = NSHostingView(rootView: DesktopView(desktop: self, voice: voice))
+    let host = NSHostingView(rootView: DesktopView(desktop: self, voice: voice, guideFor: app))
     host.sizingOptions = []
     window.contentView = host
     window.delegate = self
@@ -92,6 +101,11 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     lookup = nil
     suggestion = nil
     thinking = false
+    guideLocator = nil
+    controls = []
+    showing = false
+    caption?.orderOut(nil)
+    caption = nil
     ring?.orderOut(nil)
     ring = nil
     target = nil
@@ -158,12 +172,14 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   }
 
   func preview(_ text: String) {
+    let previous = guideLocator
     reset()
     guard current, let source else {
-      status = "App changed. Reopen Desktop."
+      status = "App changed. Reopen Reflex."
       return
     }
-    switch DesktopCommand(text) {
+    let command = DesktopCommand(text)
+    switch command {
     case .switchTo(let name):
       guard let match = matchingApp(name) else {
         status = "Use the full name of one open app."
@@ -176,20 +192,33 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       target = match
       status =
         "Leave \(source.localizedName ?? "this app") and bring \(match.localizedName ?? name) forward?"
-    case .show(let name):
+    case .show, .controls:
       guard source != NSRunningApplication.current else {
-        status = "Press ⌃⌥⌘K inside another app to highlight a button."
+        status = "Press \(shortcut) in another app to explore its controls."
         return
       }
-      status = "Looking for “\(name)”…"
-      let locator = ControlLocator(pid: source.processIdentifier)
+      status = "Looking in \(source.localizedName ?? "this window")…"
+      let locator = previous ?? ControlLocator(pid: source.processIdentifier)
       lookup = Task {
         do {
+          guard case .show(let name) = command else {
+            let choices = try await locator.controls()
+            try Task.checkCancellation()
+            guard current else { throw ControlError.changed }
+            guideLocator = locator
+            controls = choices
+            status =
+              choices.isEmpty
+              ? "No uniquely named buttons visible."
+              : "\(source.localizedName ?? "Window") · Choose a button to highlight"
+            return
+          }
           let rect = try await locator.locate(name)
           try Task.checkCancellation()
           guard current else { throw ControlError.changed }
-          highlight(rect)
-          status = "Showing “\(name)” for 6 seconds. Click it yourself to use it."
+          highlight(rect, name: name)
+          showing = true
+          status = "Showing “\(name)” · Click it yourself to use it."
           for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(200))
             guard current, try await locator.valid() else { throw ControlError.changed }
@@ -207,7 +236,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
   }
 
-  func confirm() {
+  func confirm(guide: Bool = false) {
     guard let target, let name = target.localizedName, current, !target.isTerminated,
       matchingApp(name) == target, let url = target.bundleURL
     else {
@@ -228,6 +257,11 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       defer { verifying = false }
       for _ in 0..<20 {
         if !target.isTerminated && workspace.frontmostApplication == target {
+          if guide {
+            verifying = false
+            toggle(guideFor: target)
+            return
+          }
           showReceipt("Switched to \(name)", at: anchor)
           return
         }
@@ -274,7 +308,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
   }
 
-  private func highlight(_ rect: CGRect) {
+  private func highlight(_ rect: CGRect, name: String) {
     guard let primary = NSScreen.screens.first else { return }
     var frame = rect.insetBy(dx: -5, dy: -5)
     frame.origin.y = primary.frame.maxY - frame.maxY
@@ -293,10 +327,44 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     outline.level = .floating
     outline.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     outline.contentView?.wantsLayer = true
-    outline.contentView?.layer?.borderColor = NSColor.systemTeal.cgColor
-    outline.contentView?.layer?.borderWidth = 4
+    outline.contentView?.layer?.borderColor =
+      NSColor(srgbRed: 0.41, green: 0.95, blue: 0.81, alpha: 1).cgColor
+    outline.contentView?.layer?.borderWidth = 3
     outline.contentView?.layer?.cornerRadius = 9
     outline.orderFrontRegardless()
     ring = outline
+    guard
+      let area = NSScreen.screens.first(where: {
+        $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+      })?.visibleFrame
+    else { return }
+    let label = NSHostingView(
+      rootView:
+        Label(name, systemImage: "scope").font(.system(size: 14, weight: .semibold))
+        .lineLimit(1).frame(maxWidth: 240).fixedSize().padding(.horizontal, 13).padding(
+          .vertical, 7
+        )
+        .foregroundStyle(Color(red: 0.03, green: 0.11, blue: 0.15))
+        .background(Color(red: 0.41, green: 0.95, blue: 0.81), in: Capsule()))
+    let size = label.fittingSize
+    let x = min(max(area.minX + 6, frame.midX - size.width / 2), area.maxX - size.width - 6)
+    for y in [frame.minY - size.height - 8, frame.maxY + 8] {
+      let bounds = CGRect(origin: CGPoint(x: x, y: y), size: size)
+      guard area.contains(bounds), panel?.frame.intersects(bounds) != true else { continue }
+      let tag = NSPanel(
+        contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        defer: false)
+      tag.title = "Reflex Guide"
+      tag.isOpaque = false
+      tag.backgroundColor = .clear
+      tag.ignoresMouseEvents = true
+      tag.hidesOnDeactivate = false
+      tag.level = .floating
+      tag.collectionBehavior = outline.collectionBehavior
+      tag.contentView = label
+      tag.orderFrontRegardless()
+      caption = tag
+      break
+    }
   }
 }

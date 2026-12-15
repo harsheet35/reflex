@@ -3,20 +3,23 @@ import SwiftUI
 struct DesktopView: View {
   @ObservedObject var desktop: DesktopController
   @ObservedObject var voice: Voice
+  let guideFor: NSRunningApplication?
   @State private var text = ""
   @State private var expanded = false
   @AppStorage("localCommandSuggestions") private var local = true
   @FocusState private var focused: Bool
   private let accent = Color(red: 0.41, green: 0.95, blue: 0.81)
   private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
+  private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
+    if !desktop.controls.isEmpty { return 120 + listHeight }
     if expanded { return 162 }
     if desktop.suggestion != nil || desktop.target != nil || desktop.needsAccess { return 150 }
     return feedback.isEmpty ? 64 : 122
   }
   private func submit(_ command: String) {
     expanded = false
-    text = command
+    text = DesktopCommand(command) == .controls ? "" : command
     desktop.submit(command, useModel: local)
   }
   private func tool(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
@@ -37,6 +40,7 @@ struct DesktopView: View {
           text: Binding(
             get: { text },
             set: {
+              guard text != $0 else { return }
               desktop.reset()
               expanded = false
               text = $0
@@ -65,6 +69,10 @@ struct DesktopView: View {
           if !text.isEmpty && !voice.active && desktop.suggestion == nil && desktop.target == nil {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
               .foregroundStyle(accent)
+          }
+          if !voice.active && (text.isEmpty || desktop.showing) && desktop.controls.isEmpty {
+            tool("Show controls", "scope") { submit("Show controls") }
+              .foregroundStyle(desktop.showing ? accent : .white)
           }
           tool("Commands and settings", expanded ? "chevron.up" : "ellipsis") {
             desktop.reset()
@@ -102,11 +110,31 @@ struct DesktopView: View {
             Text(feedback).font(.system(size: 14, weight: .medium)).lineLimit(2)
               .truncationMode(voice.active ? .head : .tail).accessibilityAddTraits(
                 .updatesFrequently)
-            if let target = desktop.target {
+            if !desktop.controls.isEmpty {
+              ScrollView {
+                VStack(spacing: 0) {
+                  ForEach(desktop.controls, id: \.self) { name in
+                    Button {
+                      text = ""
+                      desktop.preview("Highlight " + name)
+                    } label: {
+                      HStack {
+                        Image(systemName: "scope").foregroundStyle(accent)
+                        Text(name).lineLimit(1)
+                        Spacer()
+                        Text("Highlight").foregroundStyle(.secondary)
+                      }.frame(height: 34).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("Highlight " + name)
+                  }
+                }
+              }.frame(height: listHeight)
+            } else if let target = desktop.target {
               HStack {
                 Button("Confirm switch to \(target.localizedName ?? "app")") { desktop.confirm() }
                   .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                   .keyboardShortcut(.return, modifiers: .command)
+                Button("Switch & show controls") { desktop.confirm(guide: true) }
+                  .help("Switch apps and list visible buttons on this Mac")
                 Button("Cancel") { desktop.reset() }
               }
             } else if let suggestion = desktop.suggestion {
@@ -143,6 +171,9 @@ struct DesktopView: View {
       .task {
         await Task.yield()
         focused = true
+        if let guideFor, desktop.source == guideFor, !Task.isCancelled, text.isEmpty {
+          desktop.preview("Show controls")
+        }
       }
   }
 }

@@ -24,11 +24,24 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 | Try | Result |
 | --- | --- |
 | Switch to Finder | Check the target and confirm with **⌘Return**. A brief message reports the result. |
+| Show controls | List visible, uniquely named buttons in the current window. Choose one to highlight it. |
 | Highlight Search | Point to a named control in the active window. Requires Accessibility. |
 | Find report.pdf | Send the request to Quick Find. Choose a folder before the first search. |
 | Start Coding | Review a saved workspace in Routines. |
 | Replay Coding | Check the saved search again. |
 | Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
+
+### Explore an unfamiliar window
+
+Open a Finder window and press **⌃⌥⌘J**. Select the crosshair or type **Show controls**. Pick **Search**. The mint outline and label point to the button for up to six seconds. Both let clicks pass through. You decide whether to click. Use the crosshair again for another hint, or **Esc** to dismiss. From another app, try **Switch to Finder** and choose **Switch & show controls** to combine the steps.
+
+This guide reads button names and positions through macOS Accessibility. It takes no screenshots and makes no model calls. Grant access to the exact app you launched, such as **Reflex Routines** for `./scripts/run.sh --routines`. Apps with custom controls or inaccessible names may return few choices. The list is a snapshot. Reflex checks the window and selected element again, then removes the hint if the target moves or focus changes.
+
+<img src="docs/images/finder-guide.png" width="560" alt="Finder controls listed in Reflex under XCTest">
+
+*Finder running under the desktop test. The test host supplies the folder icon.*
+
+### Local suggestions
 
 Direct commands skip inference. By default, Reflex sends other requests to Ollama on this Mac (`127.0.0.1:11434`) for a suggestion. Only the command and classification instructions are sent. No screen, file listing or app inventory is attached. The board's provider settings are separate. Edit the request or press Stop to discard a pending suggestion.
 
@@ -79,7 +92,7 @@ Run `./scripts/run.sh --desktop` to open a separate development build at `.build
 
 Desktop uses local rules for text and on-device English dictation. **Show** and **Highlight** look for an exact, case-insensitive Accessibility title or description on button-like controls in the focused window. Reflex never presses the control. Duplicate matches, missing labels and large trees can prevent a highlight. Scans stop at 600 nodes or a three-second budget checked between nodes. No screenshots or model calls are needed.
 
-Run `REFLEX_DESKTOP_TEST=1 swift test --filter DesktopTests` with Accessibility enabled for the test host and Finder’s Search button visible. The opt-in test switches Finder windows using disposable files.
+Run `REFLEX_DESKTOP_TEST=1 swift test --filter DesktopTests` with Accessibility enabled for the test host and Finder’s Search button visible. The opt-in test switches Finder windows using disposable files. Add `REFLEX_TIMINGS=1` to measure 30 local control lists and Search lookups. The timings exclude rendering and human input.
 
 ## Quick Find
 
