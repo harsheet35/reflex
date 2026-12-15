@@ -15,9 +15,19 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   @Published private(set) var ready = false
   @Published private(set) var timing = ""
   @Published private(set) var resolving = false
+  @Published var provider: Provider = .rules {
+    willSet { stop() }
+  }
+  @Published var model = "abliterant/qwen3.5-rana:9b" {
+    willSet { stop() }
+  }
+  @Published private(set) var attempts = [String]()
+  private var decision: Task<Void, Never>?
   private var target: Int?
-  private let file = Bundle.module.url(
-    forResource: "index", withExtension: "html", subdirectory: "Board")!
+  private let file =
+    (Bundle.main.url(forResource: "Reflex_Reflex", withExtension: "bundle")
+    .flatMap(Bundle.init(url:)) ?? Bundle.module).url(
+      forResource: "index", withExtension: "html", subdirectory: "Board")!
 
   override init() {
     super.init()
@@ -34,6 +44,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    decision?.cancel()
     session = Session()
     target = nil
     ready = false
@@ -47,6 +58,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    decision?.cancel()
     session = Session()
     target = nil
     ready = false
@@ -63,6 +75,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
 
   func stop(clearTarget: Bool = true) {
     guard session.inFlight == nil else { return }
+    decision?.cancel()
     session.invalidate()
     resolving = false
     if clearTarget { target = nil }
@@ -74,16 +87,50 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   func preview(_ command: String) {
     guard ready, session.inFlight == nil else { return }
     stop(clearTarget: false)
-    guard let intent = Intent.parse(command, previous: target) else {
+    let text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+    let start = Date()
+    let revision = session.revision
+    resolving = true
+    if provider == .rules {
+      resolve(Intent.parse(text, previous: target), start: start, revision: revision)
+      return
+    }
+    status = "Waiting for \(provider.rawValue)…"
+    decision = Task { [provider, target, model] in
+      do {
+        try Task.checkCancellation()
+        let result = try await Decision.run(provider, text: text, previous: target, model: model)
+        let stale = Task.isCancelled || revision != session.revision
+        record(provider, start, stale ? "Canceled · " + result.usage : result.usage)
+        guard !stale else { return }
+        resolve(result.intent, start: start, revision: revision)
+      } catch {
+        let stale = Task.isCancelled || revision != session.revision
+        record(provider, start, stale ? "Canceled · usage unknown" : "Failed · usage unknown")
+        guard !stale else { return }
+        resolving = false
+        self.target = nil
+        status = "No preview. " + error.localizedDescription
+      }
+    }
+  }
+
+  private func record(_ provider: Provider, _ start: Date, _ usage: String) {
+    let elapsed = Self.elapsed(start, provider.rawValue)
+    attempts.insert("\(elapsed) · \(usage) · 0 retries · cost unknown", at: 0)
+    attempts = Array(attempts.prefix(20))
+  }
+
+  private func resolve(_ intent: Intent?, start: Date, revision: UUID) {
+    guard let intent else {
+      resolving = false
       target = nil
       status = "Specify one ticket and lane. Try “Move #42 to Review”."
       return
     }
     target = intent.id
-    resolving = true
     status = "Checking #\(intent.id)…"
-    let revision = session.revision
-    let start = Date()
     web.callAsyncJavaScript(
       "return JSON.stringify(window.board.read(id))", arguments: ["id": intent.id],
       in: nil, in: .page

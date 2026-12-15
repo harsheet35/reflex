@@ -1,5 +1,6 @@
-import XCTest
 import WebKit
+import XCTest
+
 @testable import Reflex
 
 final class BoardTests: XCTestCase {
@@ -14,6 +15,28 @@ final class BoardTests: XCTestCase {
   private enum BoardTestError: Error { case timeout }
 
   @MainActor
+  func testModelStop() async throws {
+    try XCTSkipUnless(
+      ProcessInfo.processInfo.environment["REFLEX_PROVIDERS"]?.contains("Ollama") == true)
+    let board = BoardController()
+    try await waitFor { board.ready }
+    board.provider = .ollama
+    board.preview("Move #42 to Review")
+    try await Task.sleep(for: .milliseconds(60))
+    board.stop()
+    try await waitFor { !board.attempts.isEmpty }
+    XCTAssertTrue(board.attempts[0].contains("Canceled"))
+    XCTAssertNil(board.session.pending)
+    board.preview("Mark ticket 42 as finished")
+    try await waitFor { !board.resolving }
+    let proposal = try XCTUnwrap(board.session.pending)
+    XCTAssertEqual(proposal.destination.rawValue, "Done")
+    board.confirm(proposal)
+    try await waitFor { board.session.inFlight == nil }
+    XCTAssertTrue(board.status.contains("Verified"))
+  }
+
+  @MainActor
   func testSteeringInWebKit() async throws {
     let board = BoardController()
     try await waitFor { board.ready }
@@ -25,7 +48,8 @@ final class BoardTests: XCTestCase {
     _ = try await board.web.evaluateJavaScript("window.board.reorder(); true")
     board.confirm(latest)
     try await waitFor { board.session.inFlight == nil }
-    let count = try await board.web.evaluateJavaScript("document.querySelector('output').textContent")
+    let count = try await board.web.evaluateJavaScript(
+      "document.querySelector('output').textContent")
     XCTAssertEqual(count as? String, "1 write")
     board.previewUndo()
     let undo = try XCTUnwrap(board.session.pending)
@@ -40,7 +64,8 @@ final class BoardTests: XCTestCase {
     board.confirm(stale)
     try await waitFor { board.session.inFlight == nil }
     XCTAssertNil(board.session.undo)
-    let writes = try await board.web.evaluateJavaScript("document.querySelector('output').textContent")
+    let writes = try await board.web.evaluateJavaScript(
+      "document.querySelector('output').textContent")
     XCTAssertEqual(writes as? String, "3 writes")
   }
 }
