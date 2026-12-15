@@ -4,6 +4,18 @@ import XCTest
 @testable import Reflex
 
 final class DesktopTests: XCTestCase {
+  func testGuideCorrections() throws {
+    let names = ["Search", "Share", "Tags"]
+    var plan = try XCTUnwrap(Guide(available: names, startingAt: "share"))
+    XCTAssertFalse(plan.move("switch to Finder"))
+    XCTAssertTrue(plan.move("Actually, show Search."))
+    XCTAssertFalse(plan.move("back"))
+    XCTAssertTrue(plan.move("Next."))
+    XCTAssertEqual(plan.name, "Share")
+    XCTAssertNil(Guide(available: names, startingAt: "search then send", sequence: true))
+    XCTAssertNil(Guide(available: ["Share", "Share…"], startingAt: "share"))
+  }
+
   func testExplicitCommands() {
     XCTAssertEqual(DesktopCommand(" Switch to Activity Monitor "), .switchTo("Activity Monitor"))
     XCTAssertEqual(DesktopCommand("Show controls"), .controls)
@@ -98,6 +110,24 @@ final class DesktopTests: XCTestCase {
         $0.title == "Reflex Guide" && $0.isVisible && $0.ignoresMouseEvents
       })
     XCTAssertEqual(workspace.frontmostApplication, finder)
+    XCTAssertEqual(desktop.guide?.name, "Search")
+    desktop.follow("next")
+    desktop.follow("Stop.")
+    try await Task.sleep(for: .milliseconds(350))
+    XCTAssertNil(desktop.guide)
+    XCTAssertFalse(desktop.showing)
+    desktop.submit("Show Search then Share", useModel: false)
+    for _ in 0..<40 where !desktop.showing { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertEqual(desktop.guide?.progress, "1 of 2", desktop.status)
+    desktop.follow("next")
+    for _ in 0..<40 where !desktop.showing { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertEqual(desktop.guide?.name, "Share", desktop.status)
+    desktop.follow("back")
+    desktop.follow("next")
+    desktop.follow("Actually, Search")
+    for _ in 0..<40 where !desktop.showing { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertEqual(desktop.guide?.name, "Search", desktop.status)
+    XCTAssertTrue(desktop.showing)
     let other = folder.appendingPathComponent("other")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
     let second = other.appendingPathComponent("second.txt")
@@ -112,6 +142,7 @@ final class DesktopTests: XCTestCase {
     for _ in 0..<15 where desktop.status.hasPrefix("Showing") {
       try await Task.sleep(for: .milliseconds(100))
     }
+    XCTAssertNil(desktop.guide)
     XCTAssertFalse(desktop.status.hasPrefix("Showing"))
     XCTAssertFalse(NSApp.windows.contains { $0.title == "Reflex Guide" && $0.isVisible })
     XCTAssertFalse(

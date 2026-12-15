@@ -12,6 +12,7 @@ struct DesktopView: View {
   private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
   private var listHeight: CGFloat { CGFloat(min(5, desktop.controls.count)) * 34 }
   private var height: CGFloat {
+    if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
     if expanded { return 162 }
     if desktop.suggestion != nil || desktop.target != nil || desktop.needsAccess { return 150 }
@@ -19,6 +20,11 @@ struct DesktopView: View {
   }
   private func submit(_ command: String) {
     expanded = false
+    if desktop.guide != nil {
+      text = ""
+      desktop.follow(command)
+      return
+    }
     text = DesktopCommand(command) == .controls ? "" : command
     desktop.submit(command, useModel: local)
   }
@@ -36,12 +42,12 @@ struct DesktopView: View {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 43, height: 43)
           .accessibilityLabel("Reflex")
         TextField(
-          "Ask Reflex or type a command",
+          desktop.guide == nil ? "Ask Reflex or type a command" : "Next, back or a button name",
           text: Binding(
             get: { text },
             set: {
               guard text != $0 else { return }
-              desktop.reset()
+              if desktop.guide == nil { desktop.reset() } else { voice.cancel() }
               expanded = false
               text = $0
             })
@@ -52,7 +58,36 @@ struct DesktopView: View {
           ProgressView().controlSize(.small)
           tool("Stop", "stop.fill") { desktop.reset() }
         } else {
-          if #available(macOS 26, *) {
+          if desktop.guide != nil {
+            if !text.isEmpty {
+              Button {
+                submit(text)
+              } label: {
+                Label("Apply", systemImage: "return").font(.system(size: 13, weight: .semibold))
+                  .padding(.horizontal, 12).frame(height: 32).background(accent, in: Capsule())
+              }.buttonStyle(.plain).foregroundStyle(.black).help("Apply this follow-up (Return)")
+            } else if #available(macOS 26, *) {
+              Button {
+                if voice.active {
+                  voice.cancel()
+                } else {
+                  text = ""
+                  voice.begin(live: true) { [weak desktop] command in desktop?.follow(command) }
+                }
+              } label: {
+                Label(
+                  voice.active ? "Listening" : "Live voice",
+                  systemImage: voice.active ? "stop.circle.fill" : "waveform"
+                )
+                .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(
+                  height: 32
+                )
+                .background(voice.active ? accent : accent.opacity(0.14), in: Capsule())
+              }.buttonStyle(.plain).foregroundStyle(voice.active ? Color.black : accent)
+                .accessibilityLabel(voice.active ? "Stop listening" : "Live voice")
+                .help("Listen on this Mac for up to one minute. Say Stop to end guidance.")
+            }
+          } else if #available(macOS 26, *) {
             tool(
               voice.active ? "Finish dictation" : "Dictate command",
               voice.active ? "stop.circle.fill" : "mic.fill"
@@ -66,11 +101,15 @@ struct DesktopView: View {
               }
             }.foregroundStyle(voice.active ? accent : .white)
           }
-          if !text.isEmpty && !voice.active && desktop.suggestion == nil && desktop.target == nil {
+          if desktop.guide == nil && !text.isEmpty && !voice.active && desktop.suggestion == nil
+            && desktop.target == nil
+          {
             tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
               .foregroundStyle(accent)
           }
-          if !voice.active && (text.isEmpty || desktop.showing) && desktop.controls.isEmpty {
+          if !voice.active && (text.isEmpty || (desktop.guide == nil && desktop.showing))
+            && desktop.controls.isEmpty
+          {
             tool("Show controls", "scope") { submit("Show controls") }
               .foregroundStyle(desktop.showing ? accent : .white)
           }
@@ -107,6 +146,32 @@ struct DesktopView: View {
               Text("Reflex  \(desktop.shortcut)").foregroundStyle(.secondary)
             }
           } else {
+            if let guide = desktop.guide {
+              HStack {
+                Text(guide.progress).monospacedDigit().foregroundStyle(accent)
+                Text(desktop.showing ? guide.name : desktop.status).font(.headline).lineLimit(1)
+                Spacer()
+                Button("Back") {
+                  text = ""
+                  desktop.follow("back")
+                }.disabled(guide.index == 0)
+                  .keyboardShortcut(.leftArrow, modifiers: .command)
+                Button("Next") {
+                  text = ""
+                  desktop.follow("next")
+                }.disabled(
+                  guide.index + 1 == guide.steps.count
+                )
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                Button("Stop") {
+                  text = ""
+                  desktop.reset()
+                }
+              }
+              ProgressView(value: Double(guide.index + 1), total: Double(guide.steps.count)).tint(
+                accent)
+            }
             Text(feedback).font(.system(size: 14, weight: .medium)).lineLimit(2)
               .truncationMode(voice.active ? .head : .tail).accessibilityAddTraits(
                 .updatesFrequently)
@@ -167,6 +232,7 @@ struct DesktopView: View {
       }
     }.frame(width: 560, height: height, alignment: .top)
       .environment(\.colorScheme, .dark)
+      .onChange(of: desktop.guide != nil) { text = "" }
       .onChange(of: height) { desktop.resize(height: height) }
       .task {
         await Task.yield()

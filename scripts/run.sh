@@ -5,12 +5,13 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 name=Reflex
 identifier=io.github.harsheet35.Reflex
 case "${1:-}" in
+    --guide) name="Reflex Guide"; identifier="$identifier.Guide" ;;
     --routines) name="Reflex Routines"; identifier="$identifier.Routines" ;;
     --workspaces) name="Reflex Workspaces"; identifier="$identifier.Workspaces" ;;
     --desktop) name="Reflex Desktop"; identifier="$identifier.Desktop" ;;
     --preview) name="Reflex Quick Find"; identifier="$identifier.QuickFind" ;;
     "") ;;
-    *) echo "Usage: $0 [--preview|--desktop|--workspaces|--routines]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--preview|--desktop|--workspaces|--routines|--guide]" >&2; exit 2 ;;
 esac
 swift build -c release
 app="$PWD/.build/$name.app"
@@ -28,7 +29,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Reflex.icns</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>NSMicrophoneUsageDescription</key><string>Transcribe commands on this Mac when you activate the microphone.</string>
 </dict></plist>
 PLIST

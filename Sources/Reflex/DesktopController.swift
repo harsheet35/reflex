@@ -39,6 +39,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private var panel: NSPanel?
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false
+  @Published private(set) var guide: Guide?
   private var guideLocator: ControlLocator?
   private var caption: NSPanel?
   private var ring: NSPanel?
@@ -97,20 +98,25 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
 
   func reset() {
     voice.cancel()
-    lookup?.cancel()
-    lookup = nil
+    guide = nil
+    clearHint()
     suggestion = nil
     thinking = false
     guideLocator = nil
     controls = []
+    target = nil
+    needsAccess = false
+    status = ""
+  }
+
+  private func clearHint() {
+    lookup?.cancel()
+    lookup = nil
     showing = false
     caption?.orderOut(nil)
     caption = nil
     ring?.orderOut(nil)
     ring = nil
-    target = nil
-    needsAccess = false
-    status = ""
   }
 
   private func matchingApp(_ name: String) -> NSRunningApplication? {
@@ -173,6 +179,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
 
   func preview(_ text: String) {
     let previous = guideLocator
+    let choices = controls
     reset()
     guard current, let source else {
       status = "App changed. Reopen Reflex."
@@ -201,6 +208,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       let locator = previous ?? ControlLocator(pid: source.processIdentifier)
       lookup = Task {
         do {
+          try Task.checkCancellation()
           guard case .show(let name) = command else {
             let choices = try await locator.controls()
             try Task.checkCancellation()
@@ -213,18 +221,23 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
               : "\(source.localizedName ?? "Window") · Choose a button to highlight"
             return
           }
-          let rect = try await locator.locate(name)
-          try Task.checkCancellation()
-          guard current else { throw ControlError.changed }
-          highlight(rect, name: name)
-          showing = true
-          status = "Showing “\(name)” · Click it yourself to use it."
-          for _ in 0..<30 {
-            try await Task.sleep(for: .milliseconds(200))
-            guard current, try await locator.valid() else { throw ControlError.changed }
+          if previous != nil || name.lowercased().contains(" then ") {
+            let available = previous != nil ? choices : try await locator.controls()
+            try Task.checkCancellation()
+            guard current else { throw ControlError.changed }
+            guard
+              let plan = Guide(
+                available: available, startingAt: name, sequence: previous == nil)
+            else {
+              status = "Choose unique button names from Show controls."
+              return
+            }
+            guideLocator = locator
+            guide = plan
+            point(plan.name, using: locator)
+          } else {
+            point(name, using: locator)
           }
-          try Task.checkCancellation()
-          reset()
         } catch {
           guard !Task.isCancelled else { return }
           reset()
@@ -233,6 +246,56 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
         }
       }
     case nil: status = "Try “Show Search” or “Switch to Finder”."
+    }
+  }
+
+  func follow(_ input: String) {
+    guard var plan = guide, let locator = guideLocator else { return }
+    if ["stop", "cancel", "done"].contains(Guide.normalized(input)) {
+      reset()
+      return
+    }
+    guard plan.move(input) else {
+      status = "Try Next, Back, Repeat or a button name."
+      return
+    }
+    guide = plan
+    point(plan.name, using: locator)
+  }
+
+  private func point(_ name: String, using locator: ControlLocator) {
+    clearHint()
+    status = "Looking for “\(name)”…"
+    lookup = Task {
+      do {
+        guard current else { throw ControlError.changed }
+        try Task.checkCancellation()
+        let rect = try await locator.locate(name)
+        try Task.checkCancellation()
+        guard current else { throw ControlError.changed }
+        highlight(rect, name: name)
+        showing = true
+        if let guide {
+          let next = guide.index + 1
+          status =
+            next < guide.steps.count
+            ? "Showing this button. Next is " + guide.steps[next]
+            : "Showing the last button. Choose Back or Stop."
+        } else {
+          status = "Showing “\(name)” · Click it yourself to use it."
+        }
+        for _ in 0..<(guide == nil ? 30 : 300) {
+          try await Task.sleep(for: .milliseconds(200))
+          guard current, try await locator.valid() else { throw ControlError.changed }
+        }
+        try Task.checkCancellation()
+        reset()
+      } catch {
+        guard !Task.isCancelled else { return }
+        reset()
+        status = error.localizedDescription
+        needsAccess = (error as? ControlError) == .permission
+      }
     }
   }
 
@@ -340,7 +403,9 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     else { return }
     let label = NSHostingView(
       rootView:
-        Label(name, systemImage: "scope").font(.system(size: 14, weight: .semibold))
+        Label(guide.map { "\($0.progress)  ·  " + name } ?? name, systemImage: "scope").font(
+          .system(size: 14, weight: .semibold)
+        )
         .lineLimit(1).frame(maxWidth: 240).fixedSize().padding(.horizontal, 13).padding(
           .vertical, 7
         )

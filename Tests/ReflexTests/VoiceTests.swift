@@ -41,9 +41,23 @@ final class VoiceTests: XCTestCase {
     XCTAssertFalse(query.matches(URL(fileURLWithPath: "/April/report.txt")))
   }
 
+  @MainActor
+  func testGuideVoiceTurns() async throws {
+    guard #available(macOS 26, *),
+      let path = ProcessInfo.processInfo.environment["REFLEX_GUIDE_SPEECH"]
+    else { throw XCTSkip("Needs generated guide commands") }
+    var turns: [String] = []
+    _ = try await recognize(path) { text, final in
+      if final { turns.append(Guide.normalized(text)) }
+    }
+    XCTAssertEqual(turns, ["next", "back", "stop"])
+  }
+
   @available(macOS 26, *)
   @MainActor
-  private func recognize(_ path: String) async throws -> String {
+  private func recognize(_ path: String, segment: ((String, Bool) -> Void)? = nil) async throws
+    -> String
+  {
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
     let module = Voice.transcriber()
     let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
@@ -59,7 +73,7 @@ final class VoiceTests: XCTestCase {
     }
     input.finish()
     var updates = 0
-    let text = try await Voice.transcribe(module, stream) { _ in updates += 1 }
+    let text = try await Voice.transcribe(module, stream, segment: segment) { _ in updates += 1 }
     print("Recognition updates: \(updates)")
     return text
   }

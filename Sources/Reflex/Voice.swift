@@ -33,7 +33,7 @@ final class Voice: ObservableObject {
   }
 
   @available(macOS 26, *)
-  func begin(final: @escaping (String) -> Void) {
+  func begin(live: Bool = false, final: @escaping (String) -> Void) {
     guard !active else { return }
     cancel()
     let token = generation
@@ -85,15 +85,29 @@ final class Voice: ObservableObject {
         try audio.start()
         feedback = "Listening on device…"
         timeout = Task {
-          try? await Task.sleep(for: .seconds(20))
+          try? await Task.sleep(for: .seconds(live ? 60 : 20))
           guard !Task.isCancelled, token == generation else { return }
           cancel()
-          feedback = "Recording stopped after 20 seconds. Try a shorter command."
+          feedback =
+            live
+            ? "Listening ended after one minute."
+            : "Recording stopped after 20 seconds. Try a shorter command."
         }
-        let transcript = try await Self.transcribe(transcriber, stream) { partial in
-          if self.generation == token { self.feedback = partial }
+        let transcript = try await Self.transcribe(
+          transcriber, stream,
+          segment: { chunk, isFinal in
+            guard live, self.generation == token else { return }
+            self.feedback = chunk
+            if isFinal || Guide.normalized(chunk) == "stop" { final(chunk) }
+          }
+        ) { partial in
+          if !live && self.generation == token { self.feedback = partial }
         }
         guard token == generation else { return }
+        if live {
+          feedback = ""
+          return
+        }
         feedback = transcript.isEmpty ? "No speech detected." : transcript
         if !transcript.isEmpty { final(transcript) }
       } catch {
@@ -138,6 +152,7 @@ final class Voice: ObservableObject {
   @available(macOS 26, *)
   static func transcribe(
     _ module: SpeechTranscriber, _ stream: AsyncStream<AnalyzerInput>,
+    segment: ((String, Bool) -> Void)? = nil,
     partial: @escaping (String) -> Void
   ) async throws -> String {
     let analyzer = SpeechAnalyzer(modules: [module])
@@ -145,6 +160,7 @@ final class Voice: ObservableObject {
       var complete = ""
       for try await result in module.results {
         let chunk = String(result.text.characters)
+        segment?(chunk, result.isFinal)
         partial(complete + chunk)
         if result.isFinal { complete += chunk }
       }

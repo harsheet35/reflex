@@ -33,13 +33,32 @@ Reflex opens at the top of the screen. Drag the bar by its background. Press **R
 
 ### Explore an unfamiliar window
 
-Open a Finder window and press **⌃⌥⌘J**. Select the crosshair or type **Show controls**. Pick **Search**. The mint outline and label point to the button for up to six seconds. Both let clicks pass through. You decide whether to click. Use the crosshair again for another hint, or **Esc** to dismiss. From another app, try **Switch to Finder** and choose **Switch & show controls** to combine the steps.
+Open a Finder window and press **⌃⌥⌘J**. Select the crosshair or type **Show controls**. Pick **Search**. The mint outline and label point to the button for up to a minute. Both let clicks pass through. You decide whether to click. Use the crosshair again for another hint, or **Esc** to dismiss. From another app, try **Switch to Finder** and choose **Switch & show controls** to combine the steps.
 
 This guide reads button names and positions through macOS Accessibility. It takes no screenshots and makes no model calls. Grant access to the exact app you launched, such as **Reflex Routines** for `./scripts/run.sh --routines`. Apps with custom controls or inaccessible names may return few choices. The list is a snapshot. Reflex checks the window and selected element again, then removes the hint if the target moves or focus changes.
 
 <img src="docs/images/finder-guide.png" width="560" alt="Finder controls listed in Reflex under XCTest">
 
 *Finder running under the desktop test. The test host supplies the folder icon.*
+
+### Guide a sequence
+
+Run `./scripts/run.sh --guide` for the separate **Reflex Guide** build. Quit older Reflex builds first so the shortcut is available. This build has its own Accessibility permission.
+
+In Finder, try **Show Search then Share** with both toolbar buttons visible. Use **Next**, **Back**, **⌘Right** or **⌘Left**. Type **Actually, Search** and press **Return** or choose **Apply** to go back by name. To explore all listed buttons, pick one from **Show controls** instead. Follow-ups stay inside that list. Stop the guide before issuing unrelated commands.
+
+<img src="docs/images/guide-correction.png" width="560" alt="Correcting the first hint with Actually, Share">
+
+<img src="docs/images/guide-result.png" width="560" alt="The guide has moved to the Share button">
+
+**Live voice** on macOS 26 listens on device for up to one minute. Pause between short commands such as **Next**, **Back**, **Again** and **Stop**. A partial Stop can end the guide. Other speech must be final. Typing or pressing the listening button turns off the microphone. **Stop** ends guidance and **Esc** closes the bar. A changed window or an invalid target ends the guide. Each hint expires after about a minute of inactivity.
+
+Sequences accept up to 12 named buttons in one window. The guide points to each control. You click it yourself. To run the optional speech test with a generated English recording, use
+
+```sh
+say -o .build/guide11.aiff 'Next. [[slnc 1900]] Back. [[slnc 1900]] Stop.'
+REFLEX_GUIDE_SPEECH="$PWD/.build/guide11.aiff" swift test --filter VoiceTests.testGuideVoiceTurns
+```
 
 ### Local suggestions
 
