@@ -19,13 +19,13 @@ The app loads its own temporary board in WebKit. Closing the session discards it
 
 In Sandbox, hold **Hold to talk**, grant microphone access when prompted, and hold again if needed. Wait for “Listening on device”, say “Move forty two to review” and release. Check the preview. Hold again and say “Actually, Done”. Only **Confirm move** can authorize the change. Stop or Escape discards a pending command.
 
-Voice uses Apple's on-device US English transcription on macOS 26+ with installed speech assets. Holding pauses pending work. The app displays partial text. Only a final transcript enters the typed command path. Capture times out after 20 seconds. Reflex does not save audio or transcripts to disk. The strip floats inside the board window. Finder remains a separate manual workflow.
+Voice uses Apple's on-device US English transcription on macOS 26+ with installed speech assets. Holding pauses pending work. The app displays partial text. Only a final transcript enters the typed command path. Capture times out after 20 seconds. Reflex does not save audio or transcripts to disk. You can also focus the microphone and press Space to start or finish dictation. The strip floats inside the board window. Finder remains a separate manual workflow.
 
 Click **Local rules** to choose a provider.
 
 - **Ollama** uses the loopback API. Start Ollama, select an installed local model by tag and try “Mark ticket 42 as finished”. The tested tag is `abliterant/qwen3.5-rana:9b`. Use a model supporting JSON schema output.
 - **Jev** or **OpenAI** sends each submitted sandbox command or final transcript and static lane instructions to the selected provider. No board snapshot, file paths from Finder or raw audio are included. Use personal keys only. The app stores them in macOS Keychain under `Reflex.Jev` or `Reflex.OpenAI`. Remove entries with Keychain Access. No automatic provider fallback.
-- The model proposes a lane. Reflex resolves a single numeric ticket ID locally, or reuses the pending ID for “Actually” corrections. Check the preview even when a model sounds certain. Canceling a request cannot guarantee cancellation of billing.
+- With Ollama selected, exact commands and explicit alternatives use local rules first. For other requests the model proposes a lane. Reflex resolves a single numeric ticket ID locally, or reuses the pending ID for “Actually” corrections. Check the preview even when a model sounds certain. Canceling a request cannot guarantee cancellation of billing.
 
 See [M2 test results](docs/M2.md) for the six synthetic cases and limitations.
 
@@ -48,7 +48,7 @@ Reflex rescans before dispatch, comparing paths, device numbers, inodes and crea
 4. Click **Confirm move**. Inspect the single write in board history.
 5. Click **Preview undo**, review the inverse and confirm it.
 
-Try the same preview again, then click **Simulate edit to #42** before confirmation. The board rejects the outdated version. Stop or Escape cancels a pending proposal. Once a move is dispatched, Reflex checks the result. It cannot promise cancellation after dispatch.
+Try the same preview again, then click **Simulate edit to #42** before confirmation. The simulated external edit removes the pending approval. The board also rejects stale versions at dispatch. Stop or Escape cancels a pending proposal. Once a move is dispatched, Reflex checks the result. It cannot promise cancellation after dispatch.
 
 Local rules use a small grammar. Use `Move #<number> to <Inbox|Review|Done>` or `Actually, <lane>` while correcting a move.
 

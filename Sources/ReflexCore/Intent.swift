@@ -73,6 +73,19 @@ public struct Session: Sendable {
     pending = nil
   }
 
+  public mutating func observeEdit(board: String, ticket: Ticket) {
+    if let undo, undo.board == board, undo.ticket.id == ticket.id,
+      undo.ticket.version < ticket.version
+    {
+      self.undo = nil
+    }
+    if let pending, pending.board == board, pending.ticket.id == ticket.id,
+      pending.ticket.version < ticket.version
+    {
+      invalidate()
+    }
+  }
+
   public mutating func propose(_ move: Move, for request: UUID) -> Bool {
     guard revision == request, inFlight == nil, pending == nil,
       move.ticket.lane != move.destination

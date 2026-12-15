@@ -15,7 +15,7 @@ function createBoard() {
     const ticket = tickets.find(t => t.id === id);
     return {board, ticket: ticket ? {...ticket} : null};
   }
-  function commit(move) {
+  function commit(move, source = "Reflex") {
     const {operation, destination, ticket} = move;
     const current = tickets.find(t => t.id === ticket.id);
     if (move.board !== board || !operation || !current) return false;
@@ -28,8 +28,8 @@ function createBoard() {
     // Validation, write and receipt share one synchronous turn.
     current.lane = destination;
     current.version++;
-    ledger.set(operation, {id: current.id, from: ticket.lane, to: destination, version: current.version});
-    highlight = null;
+    ledger.set(operation, {source, id: current.id, from: ticket.lane, to: destination, version: current.version});
+    if (highlight?.id === current.id) highlight = null;
     render();
     return true;
   }
@@ -55,25 +55,37 @@ function createBoard() {
       const head = el("h2", lane);
       head.append(el("small", cards.length));
       col.append(head);
+      if (highlight?.to === lane) {
+        const ticket = tickets.find(t => t.id === highlight.id);
+        if (ticket) {
+          const preview = el("div", "", "ghost");
+          preview.append(el("small", "Preview from " + ticket.lane),
+            el("strong", "#" + ticket.id + " · " + ticket.title));
+          col.append(preview);
+        }
+      }
       for (const t of cards) {
         const card = el("article", "", highlight?.id === t.id ? "active" : "");
         card.append(el("small", "#" + t.id), el("strong", t.title), el("span", t.tag));
+        if (highlight?.id === t.id) card.append(el("b", "Proposed: " + highlight.to));
         col.append(card);
       }
-      if (highlight?.to === lane) col.append(el("div", "Move #" + highlight.id + " here", "ghost"));
       grid.append(col);
     }
     const history = document.querySelector("ol");
     history.replaceChildren(...Array.from(ledger.values()).reverse().map(r =>
-      el("li", "#" + r.id + "   " + r.from + " → " + r.to + "   ·   v" + r.version)));
+      el("li", r.source + "   ·   #" + r.id + "   " + r.from + " → " + r.to + "   ·   v" + r.version)));
     document.querySelector("output").textContent = ledger.size + (ledger.size === 1 ? " write" : " writes");
   }
   function preview(id, to) { highlight = id ? {id, to} : null; render(); }
   function reorder() { tickets.reverse(); render(); }
   function simulateEdit() {
     const {ticket} = read(42);
-    commit({ticket, board, operation: crypto.randomUUID(),
-      destination: ticket.lane === "Review" ? "Inbox" : "Review"});
+    const changed = commit({ticket, board, operation: crypto.randomUUID(),
+      destination: ticket.lane === "Review" ? "Inbox" : "Review"}, "External edit");
+    if (changed && typeof window !== "undefined") {
+      window.webkit?.messageHandlers?.externalEdit?.postMessage(JSON.stringify(read(ticket.id)));
+    }
   }
   render();
   return {read, commit, verify, preview, reorder, simulateEdit};

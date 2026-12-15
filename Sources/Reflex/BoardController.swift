@@ -9,6 +9,29 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
     let ticket: Ticket?
   }
 
+  private final class EditObserver: NSObject, WKScriptMessageHandler {
+    weak var controller: BoardController?
+
+    func userContentController(
+      _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+    ) {
+      guard message.frameInfo.isMainFrame, let controller, message.webView === controller.web,
+        let text = message.body as? String,
+        let state = try? JSONDecoder().decode(Snapshot.self, from: Data(text.utf8)),
+        let ticket = state.ticket
+      else { return }
+      let proposal = controller.session.pending
+      controller.session.observeEdit(board: state.board, ticket: ticket)
+      if let proposal, controller.session.pending == nil {
+        controller.target = nil
+        controller.timing = ""
+        controller.route = ""
+        controller.status =
+          "Blocked. #\(ticket.id) changed from v\(proposal.ticket.version) to v\(ticket.version). Preview again."
+      }
+    }
+  }
+
   let web = WKWebView()
   @Published private(set) var session = Session()
   @Published private(set) var status = "Loading board…"
@@ -22,8 +45,9 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
     willSet { stop() }
   }
   @Published private(set) var attempts = [String]()
+  @Published private(set) var route = ""
   private var decision: Task<Void, Never>?
-  private var target: Int?
+  @Published private(set) var target: Int?
   private let file =
     (Bundle.main.url(forResource: "Reflex_Reflex", withExtension: "bundle")
     .flatMap(Bundle.init(url:)) ?? Bundle.module).url(
@@ -31,6 +55,9 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
 
   override init() {
     super.init()
+    let observer = EditObserver()
+    observer.controller = self
+    web.configuration.userContentController.add(observer, name: "externalEdit")
     web.navigationDelegate = self
     web.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
   }
@@ -44,6 +71,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    route = ""
     decision?.cancel()
     session = Session()
     target = nil
@@ -58,6 +86,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    route = ""
     decision?.cancel()
     session = Session()
     target = nil
@@ -75,12 +104,18 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
 
   func stop(clearTarget: Bool = true) {
     guard session.inFlight == nil else { return }
+    route = ""
     decision?.cancel()
+    let wasActive = resolving || session.pending != nil || target != nil
     session.invalidate()
     resolving = false
     if clearTarget { target = nil }
     highlight(nil)
-    status = "Paused. No move was sent."
+    if let target {
+      status = "Correcting #\(target). Enter a new destination or press Esc to clear."
+    } else if wasActive {
+      status = "Stopped. No move was sent."
+    }
     timing = ""
   }
 
@@ -92,10 +127,15 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
     let start = Date()
     let revision = session.revision
     resolving = true
-    if provider == .rules {
-      resolve(Intent.parse(text, previous: target), start: start, revision: revision)
+    let exact = Intent.parse(text, previous: target)
+    if provider == .rules
+      || (provider == .ollama && (exact != nil || Decision.ticket(text, previous: target) == nil))
+    {
+      route = "Local rules · 0 calls"
+      resolve(exact, start: start, revision: revision)
       return
     }
+    route = "Request in progress"
     status = "Waiting for \(provider.rawValue)…"
     decision = Task { [provider, target, model] in
       do {
@@ -104,6 +144,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
         let stale = Task.isCancelled || revision != session.revision
         record(provider, start, stale ? "Canceled · " + result.usage : result.usage)
         guard !stale else { return }
+        route = result.usage + " · cost unknown"
         resolve(result.intent, start: start, revision: revision)
       } catch {
         let stale = Task.isCancelled || revision != session.revision
@@ -111,6 +152,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
         guard !stale else { return }
         resolving = false
         self.target = nil
+        route = "Usage unknown"
         status = "No preview. " + error.localizedDescription
       }
     }
@@ -178,8 +220,9 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
     web.callAsyncJavaScript(
       "return window.board.commit(move)", arguments: ["move": payload],
       in: nil, in: .page
-    ) { [weak self] _ in
+    ) { [weak self] acknowledgment in
       guard let self, self.session.inFlight == move else { return }
+      let rejected = (try? acknowledgment.get() as? Bool) == false
       self.web.callAsyncJavaScript(
         "return JSON.stringify(window.board.verify(move))",
         arguments: ["move": payload], in: nil, in: .page
@@ -191,6 +234,11 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
         let verified = self.session.finish(move, observed: ticket)
         self.timing = Self.elapsed(start, "check")
         self.highlight(nil)
+        if rejected && !verified {
+          self.status =
+            "Blocked. #\(move.ticket.id) no longer matches v\(move.ticket.version). No move applied."
+          return
+        }
         self.status =
           verified
           ? "Verified  ·  #\(move.ticket.id) moved to \(move.destination.rawValue)."

@@ -88,14 +88,10 @@ struct Decision: Sendable {
       body = [
         "model": model, "stream": false, "think": false, "options": ["temperature": 0],
         "messages": [
-          ["role": "system", "content": instruction + " Return JSON with key lane."],
+          ["role": "system", "content": instruction + " Return a single JSON string."],
           ["role": "user", "content": state],
         ],
-        "format": [
-          "type": "object",
-          "properties": ["lane": ["type": "string", "enum": choices.keys.sorted()]],
-          "required": ["lane"],
-        ],
+        "format": ["type": "string", "enum": choices.keys.sorted()],
       ]
     case .jev:
       endpoint = "https://api.typesafe.ai/v1/systemone"
@@ -142,9 +138,9 @@ struct Decision: Sendable {
     var tokens = (json["usage"] as? Object)?["input_tokens"] as? Int
     if provider == .ollama {
       guard let content = (json["message"] as? Object)?["content"] as? String,
-        let result = try? JSONSerialization.jsonObject(with: Data(content.utf8)) as? Object
+        let result = try? JSONDecoder().decode(String.self, from: Data(content.utf8))
       else { throw DecisionError.malformed }
-      choice = result["lane"] as? String
+      choice = result
       tokens = json["prompt_eval_count"] as? Int
     } else if provider == .jev {
       choice = (json["answers"] as? [String: Object])?["lane"]?["choice"] as? String
@@ -154,14 +150,21 @@ struct Decision: Sendable {
       choice = answers?.first?["choice"] as? String
     }
     guard let choice, let lane = choices[choice] else { throw DecisionError.malformed }
-    let ids = text.matches(of: /[0-9]+/).compactMap { Int($0.output) }
-    let id =
-      ids.isEmpty && text.lowercased().hasPrefix("actually")
-      ? previous : (ids.count == 1 ? ids.first : nil)
-    let alternatives = text.lowercased().contains(/\b(or|either)\b/)
     let intent =
-      choice == "clarify" || alternatives
-      ? nil : id.flatMap { Intent.parse("move \($0) to \(lane)", previous: nil) }
+      choice == "clarify"
+      ? nil
+      : ticket(text, previous: previous).flatMap {
+        Intent.parse("move \($0) to \(lane)", previous: nil)
+      }
     return Self(intent: intent, usage: tokens.map { "\($0) input tokens" } ?? "Usage unknown")
+  }
+
+  static func ticket(_ text: String, previous: Int?) -> Int? {
+    let lower = text.lowercased()
+    guard !lower.contains(/\b(or|either)\b/) else { return nil }
+    let ids = text.matches(of: /[0-9]+/)
+    if ids.isEmpty && lower.contains(/^actually\b/) { return previous }
+    guard ids.count == 1, let id = Int(ids[0].output), (1...999999).contains(id) else { return nil }
+    return id
   }
 }
