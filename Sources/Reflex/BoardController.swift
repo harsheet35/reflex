@@ -47,7 +47,7 @@ final class BoardController: NSObject, ObservableObject, WKNavigationDelegate {
   @Published var provider: Provider = .rules {
     willSet { stop() }
   }
-  @Published var model = "abliterant/qwen3.5-rana:9b" {
+  @Published var model = CommandRouter.model {
     willSet { stop() }
   }
   @Published private(set) var attempts = [String]()

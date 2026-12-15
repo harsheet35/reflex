@@ -22,6 +22,10 @@ private class CommandPanel: NSPanel {
 
 @MainActor
 final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
+  var route: ((CommandRoute, String) -> Void)?
+  var shortcut = ""
+  @Published private(set) var thinking = false
+  @Published private(set) var suggestion: String?
   @Published private(set) var status = ""
   @Published private(set) var target: NSRunningApplication?
   @Published private(set) var needsAccess = false
@@ -30,7 +34,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private var panel: NSPanel?
   private var ring: NSPanel?
   private var lookup: Task<Void, Never>?
-  private var receipt: String?
+  private var toast: NSPanel?
   private var verifying = false
   private let workspace = NSWorkspace.shared
 
@@ -41,27 +45,30 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     guard !verifying, let front = workspace.frontmostApplication else { return }
     source = front
-    status = receipt ?? "Highlight a button or switch to an open app."
-    receipt = nil
+    status = ""
+    toast?.orderOut(nil)
     let window = CommandPanel(
-      contentRect: CGRect(x: 0, y: 0, width: 560, height: 190),
-      styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView], backing: .buffered,
+      contentRect: CGRect(x: 0, y: 0, width: 560, height: 64),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
-    window.title = "Reflex Desktop"
-    window.titlebarSeparatorStyle = .none
-    window.titleVisibility = .hidden
-    window.titlebarAppearsTransparent = true
+    window.title = "Reflex Commands"
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = true
     window.isMovableByWindowBackground = true
     window.hidesOnDeactivate = false
     window.level = .floating
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-    window.contentView = NSHostingView(rootView: DesktopView(desktop: self, voice: voice))
+    let host = NSHostingView(rootView: DesktopView(desktop: self, voice: voice))
+    host.sizingOptions = []
+    window.contentView = host
     window.delegate = self
     panel = window
     let screen =
       NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     if let area = screen?.visibleFrame {
-      window.setFrameOrigin(CGPoint(x: area.midX - window.frame.width / 2, y: area.minY + 48))
+      window.setFrameOrigin(
+        CGPoint(x: area.midX - window.frame.width / 2, y: area.maxY - window.frame.height - 12))
     }
     window.makeKeyAndOrderFront(nil)
   }
@@ -83,11 +90,13 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     voice.cancel()
     lookup?.cancel()
     lookup = nil
+    suggestion = nil
+    thinking = false
     ring?.orderOut(nil)
     ring = nil
     target = nil
     needsAccess = false
-    status = "Highlight a button or switch to an open app."
+    status = ""
   }
 
   private func matchingApp(_ name: String) -> NSRunningApplication? {
@@ -110,6 +119,42 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private var current: Bool {
     guard let source else { return false }
     return !source.isTerminated && source == workspace.frontmostApplication
+  }
+
+  func submit(_ input: String, useModel: Bool) {
+    reset()
+    let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    if let destination = CommandRoute(text) {
+      if destination == .desktop { preview(text) } else { route?(destination, text) }
+      return
+    }
+    guard useModel else {
+      status = "Try Find, Switch to, Highlight, Start, Replay or Move."
+      return
+    }
+    thinking = true
+    status = "Interpreting on this Mac…"
+    let start = ContinuousClock.now
+    lookup = Task {
+      do {
+        let result = try await CommandRouter.suggest(text)
+        try Task.checkCancellation()
+        thinking = false
+        guard let result else {
+          status = "I couldn’t identify one action. Try naming the app or file."
+          return
+        }
+        suggestion = result
+        let duration = start.duration(to: .now).components
+        status =
+          "Ollama · \(duration.seconds*1000+duration.attoseconds/1_000_000_000_000_000) ms · Review before continuing."
+      } catch {
+        guard !Task.isCancelled else { return }
+        thinking = false
+        status = "Local model unavailable. Try a direct command or start Ollama."
+      }
+    }
   }
 
   func preview(_ text: String) {
@@ -170,6 +215,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       status = "App changed. Preview again."
       return
     }
+    let anchor = panel?.frame
     verifying = true
     close()
     let config = NSWorkspace.OpenConfiguration()
@@ -182,12 +228,49 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
       defer { verifying = false }
       for _ in 0..<20 {
         if !target.isTerminated && workspace.frontmostApplication == target {
-          receipt = "Switched to \(name)."
+          showReceipt("Switched to \(name)", at: anchor)
           return
         }
         try? await Task.sleep(for: .milliseconds(50))
       }
-      receipt = "Couldn’t verify the switch to \(name)."
+      showReceipt("Couldn’t verify the switch to \(name).", at: anchor)
+    }
+  }
+
+  func resize(height: CGFloat) {
+    guard let panel else { return }
+    let frame = panel.frame
+    panel.setFrame(
+      CGRect(
+        x: frame.minX,
+        y: max(panel.screen?.visibleFrame.minY ?? frame.minY - height, frame.maxY - height),
+        width: frame.width, height: height), display: true)
+  }
+
+  private func showReceipt(_ message: String, at anchor: CGRect?) {
+    guard let anchor else { return }
+    let view = NSHostingView(
+      rootView: Text(message).font(.headline).lineLimit(1).foregroundStyle(.white)
+        .padding(.horizontal, 18).padding(.vertical, 10).background(
+          Color.black.opacity(0.9), in: Capsule()))
+    let size = view.fittingSize
+    let note = NSPanel(
+      contentRect: CGRect(
+        x: anchor.midX - size.width / 2, y: anchor.maxY - size.height, width: size.width,
+        height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+      defer: false)
+    note.backgroundColor = .clear
+    note.isOpaque = false
+    note.ignoresMouseEvents = true
+    note.hidesOnDeactivate = false
+    note.level = .floating
+    note.contentView = view
+    note.orderFrontRegardless()
+    toast = note
+    Task {
+      try? await Task.sleep(for: .seconds(2))
+      note.orderOut(nil)
+      if toast === note { toast = nil }
     }
   }
 

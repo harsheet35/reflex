@@ -10,6 +10,7 @@ extension BoardController: ApprovalHandler {}
 
 @MainActor
 final class FinderController: ObservableObject, ApprovalHandler {
+  @Published var draft: String?
   @Published private(set) var matches = [FinderTarget]()
   @Published private(set) var status = "Choose a folder and enter an exact filename."
   @Published private(set) var checking = false

@@ -4,70 +4,145 @@ struct DesktopView: View {
   @ObservedObject var desktop: DesktopController
   @ObservedObject var voice: Voice
   @State private var text = ""
+  @State private var expanded = false
+  @AppStorage("localCommandSuggestions") private var local = true
   @FocusState private var focused: Bool
-
-  private func submit(_ command: String) {
-    text = command
-    desktop.preview(command)
+  private let accent = Color(red: 0.41, green: 0.95, blue: 0.81)
+  private var feedback: String { voice.feedback.isEmpty ? desktop.status : voice.feedback }
+  private var height: CGFloat {
+    if expanded { return 162 }
+    if desktop.suggestion != nil || desktop.target != nil || desktop.needsAccess { return 150 }
+    return feedback.isEmpty ? 64 : 122
   }
-
+  private func submit(_ command: String) {
+    expanded = false
+    text = command
+    desktop.submit(command, useModel: local)
+  }
+  private func tool(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(
+        width: 32, height: 32
+      )
+      .contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(name).help(name)
+  }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        if let icon = desktop.source?.icon {
-          Image(nsImage: icon).resizable().frame(width: 22, height: 22)
-        }
-        Text(desktop.source?.localizedName ?? "Desktop").font(.headline)
-        Text("·  Reflex Desktop").foregroundStyle(.secondary)
-        Spacer()
-        Button("Close  esc") { desktop.close() }.keyboardShortcut(.cancelAction)
-      }
-      HStack {
+    VStack(spacing: 6) {
+      HStack(spacing: 7) {
+        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 43, height: 43)
+          .accessibilityLabel("Reflex")
         TextField(
-          "Show Search or Switch to Finder",
+          "Ask Reflex or type a command",
           text: Binding(
             get: { text },
             set: {
               desktop.reset()
+              expanded = false
               text = $0
             })
-        ).font(.title3).focused($focused)
-          .onSubmit { if !voice.active { submit(text) } }
-        if #available(macOS 26, *) {
-          Button {
-            if voice.active {
-              voice.release()
-            } else {
-              desktop.reset()
-              voice.begin(final: submit)
-            }
-          } label: {
-            Image(systemName: voice.active ? "stop.fill" : "mic.fill")
-          }.accessibilityLabel(voice.active ? "Finish dictation" : "Dictate command")
-        }
-        Button("Preview") { submit(text) }.disabled(text.isEmpty || voice.active)
-      }.controlSize(.large)
-      Text(voice.feedback.isEmpty ? desktop.status : voice.feedback)
-        .lineLimit(2).foregroundStyle(.secondary).accessibilityAddTraits(.updatesFrequently)
-      HStack {
-        if let target = desktop.target {
-          Spacer()
-          Button("Confirm switch to \(target.localizedName ?? "app")") { desktop.confirm() }
-            .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
-          Button("Cancel") { desktop.reset() }
-        } else if desktop.needsAccess {
-          Button("Allow Accessibility…") {
-            desktop.close()
-            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-          }
+        )
+        .focused($focused).textFieldStyle(.plain).font(.system(size: 17))
+        .onSubmit { if !voice.active && !desktop.thinking { submit(desktop.suggestion ?? text) } }
+        if desktop.thinking {
+          ProgressView().controlSize(.small)
+          tool("Stop", "stop.fill") { desktop.reset() }
         } else {
-          Button("Show Search") { submit("Show Search") }
-          if let sample = desktop.suggestedSwitch {
-            Button(sample) { submit(sample) }
+          if #available(macOS 26, *) {
+            tool(
+              voice.active ? "Finish dictation" : "Dictate command",
+              voice.active ? "stop.circle.fill" : "mic.fill"
+            ) {
+              if voice.active {
+                voice.release()
+              } else {
+                desktop.reset()
+                expanded = false
+                voice.begin(final: submit)
+              }
+            }.foregroundStyle(voice.active ? accent : .white)
           }
+          if !text.isEmpty && !voice.active && desktop.suggestion == nil && desktop.target == nil {
+            tool("Preview", "arrow.up.circle.fill") { submit(desktop.suggestion ?? text) }
+              .foregroundStyle(accent)
+          }
+          tool("Commands and settings", expanded ? "chevron.up" : "ellipsis") {
+            desktop.reset()
+            expanded.toggle()
+          }.disabled(voice.active)
         }
+        tool("Close", "xmark") { desktop.close() }.keyboardShortcut(.cancelAction)
+      }.padding(.leading, 10).padding(.trailing, 12).frame(height: 64)
+        .background(
+          LinearGradient(
+            colors: [
+              Color(red: 0.075, green: 0.18, blue: 0.2), Color(red: 0.06, green: 0.08, blue: 0.13),
+            ], startPoint: .leading, endPoint: .trailing), in: Capsule()
+        )
+        .overlay(
+          Capsule().stroke(focused ? accent.opacity(0.78) : .white.opacity(0.32), lineWidth: 1.5))
+      if height > 64 {
+        VStack(alignment: .leading, spacing: 8) {
+          if expanded {
+            HStack {
+              Button("Files") { desktop.route?(.files, "") }
+              Button("Routines") { desktop.route?(.workspaces, "") }
+              Button("Sandbox") { desktop.route?(.sandbox, "") }
+              if let sample = desktop.suggestedSwitch { Button(sample) { submit(sample) } }
+            }.controlSize(.large)
+            HStack {
+              Toggle("Local Ollama suggestions", isOn: $local).toggleStyle(.switch).controlSize(
+                .small
+              )
+              .help("Only unrecognized requests go to \(CommandRouter.model) on localhost.")
+              Spacer()
+              Text("Reflex  \(desktop.shortcut)").foregroundStyle(.secondary)
+            }
+          } else {
+            Text(feedback).font(.system(size: 14, weight: .medium)).lineLimit(2)
+              .truncationMode(voice.active ? .head : .tail).accessibilityAddTraits(
+                .updatesFrequently)
+            if let target = desktop.target {
+              HStack {
+                Button("Confirm switch to \(target.localizedName ?? "app")") { desktop.confirm() }
+                  .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                  .keyboardShortcut(.return, modifiers: .command)
+                Button("Cancel") { desktop.reset() }
+              }
+            } else if let suggestion = desktop.suggestion {
+              HStack {
+                Label(suggestion, systemImage: "sparkles").foregroundStyle(accent).lineLimit(1)
+                Spacer()
+                Button("Edit") {
+                  text = suggestion
+                  desktop.reset()
+                  focused = true
+                }
+                Button("Preview") { submit(suggestion) }
+              }
+            } else if desktop.needsAccess {
+              Button("Allow Accessibility…") {
+                desktop.close()
+                _ = AXIsProcessTrustedWithOptions(
+                  ["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+              }
+            }
+          }
+        }.padding(.horizontal, 16).frame(
+          maxWidth: .infinity, minHeight: height - 70, maxHeight: height - 70, alignment: .leading
+        )
+        .background(
+          Color(red: 0.07, green: 0.1, blue: 0.14).opacity(0.97),
+          in: RoundedRectangle(cornerRadius: 17)
+        )
+        .padding(.horizontal, 10)
       }
-    }.padding(18).frame(width: 560, height: 190, alignment: .leading).ignoresSafeArea()
-      .onAppear { focused = true }
+    }.frame(width: 560, height: height, alignment: .top)
+      .environment(\.colorScheme, .dark)
+      .onChange(of: height) { desktop.resize(height: height) }
+      .task {
+        await Task.yield()
+        focused = true
+      }
   }
 }

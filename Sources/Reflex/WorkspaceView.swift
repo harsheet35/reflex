@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceView: View {
   @ObservedObject var controller: WorkspaceController
+  var initialCommand = ""
   let dismiss: () -> Void
   @State private var draft = AppWorkspace()
   @State private var editing = false
@@ -150,7 +151,10 @@ struct WorkspaceView: View {
       }
       Spacer(minLength: 0)
     }.padding(22).frame(width: 550, height: 484, alignment: .topLeading)
-      .onAppear { focused = true }
+      .onAppear {
+        focused = true
+        if !initialCommand.isEmpty { submit(initialCommand) }
+      }
       .onDisappear { voice.cancel() }
   }
 

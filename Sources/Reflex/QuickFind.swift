@@ -8,6 +8,10 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   @Published private(set) var desktopRegistered = false
   @Published private(set) var workspacesRegistered = false
   let routines = Bundle.main.bundleIdentifier?.hasSuffix(".Routines") == true
+  @Published private(set) var commandRegistered = false
+  @Published var sandboxDraft: String?
+  private var commandKey: EventHotKeyRef?
+  private weak var sandboxWindow: NSWindow?
   private var workspaceKey: EventHotKeyRef?
   private let workspaces = WorkspaceController()
   private var workspacePanel: NSPanel?
@@ -20,6 +24,19 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   private var previousApp: NSRunningApplication?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    desktop.route = { [weak self] destination, text in
+      guard let self else { return }
+      desktop.close()
+      switch destination {
+      case .files: toggle(command: text)
+      case .workspaces: toggleWorkspaces(command: text)
+      case .sandbox:
+        NSApp.activate()
+        sandboxWindow?.makeKeyAndOrderFront(nil)
+        sandboxDraft = text
+      case .desktop: break
+      }
+    }
     var type = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     let result = InstallEventHandler(
@@ -31,20 +48,25 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
           GetEventParameter(
             event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
             nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr, id.signature == 0x5246_4C58,
-          (1...3).contains(id.id)
+          (1...4).contains(id.id)
         else { return OSStatus(eventNotHandledErr) }
         let shortcut = id.id
         MainActor.assumeIsolated {
           let owner = Unmanaged<QuickFind>.fromOpaque(context).takeUnretainedValue()
           switch shortcut {
           case 3: owner.toggleWorkspaces()
-          case 2: owner.toggleDesktop()
+          case 2, 4: owner.toggleDesktop()
           default: owner.toggle()
           }
         }
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     guard result == noErr else { return }
+    commandRegistered =
+      RegisterEventHotKey(
+        UInt32(kVK_ANSI_J), UInt32(cmdKey | optionKey | controlKey),
+        EventHotKeyID(signature: 0x5246_4C58, id: 4), GetApplicationEventTarget(), 0, &commandKey)
+      == noErr
     workspacesRegistered =
       RegisterEventHotKey(
         UInt32(routines ? kVK_ANSI_R : kVK_ANSI_W), UInt32(cmdKey | optionKey | controlKey),
@@ -59,16 +81,39 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
         UInt32(kVK_ANSI_K), UInt32(cmdKey | optionKey | controlKey),
         EventHotKeyID(signature: 0x5246_4C58, id: 2), GetApplicationEventTarget(), 0, &desktopKey)
       == noErr
+    desktop.shortcut = commandRegistered ? "⌃⌥⌘J" : (desktopRegistered ? "⌃⌥⌘K" : "")
+  }
+
+  func launchBar() {
+    guard sandboxWindow == nil,
+      let window = NSApp.windows.first(where: { $0.title == "Reflex" && !($0 is NSPanel) })
+    else { return }
+    sandboxWindow = window
+    desktop.toggle()
+    window.orderOut(nil)
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool)
+    -> Bool
+  {
+    if !visible {
+      toggleDesktop()
+      return false
+    }
+    return true
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    if let commandKey { UnregisterEventHotKey(commandKey) }
     if let workspaceKey { UnregisterEventHotKey(workspaceKey) }
     if let desktopKey { UnregisterEventHotKey(desktopKey) }
     if let key { UnregisterEventHotKey(key) }
     if let handler { RemoveEventHandler(handler) }
   }
 
-  func toggleWorkspaces() {
+  func toggleWorkspaces(command: String = "") {
     guard NSApp.modalWindow == nil else { return }
     if workspacePanel != nil {
       workspaces.cancel()
@@ -86,7 +131,9 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     window.delegate = self
     window.contentView = NSHostingView(
-      rootView: WorkspaceView(controller: workspaces) { [weak self] in self?.hideWorkspaces() })
+      rootView: WorkspaceView(controller: workspaces, initialCommand: command) { [weak self] in
+        self?.hideWorkspaces()
+      })
     window.center()
     workspacePanel = window
     NSApp.activate()
@@ -111,19 +158,21 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   func toggleDesktop() {
     guard NSApp.modalWindow == nil else { return }
     if panel?.isKeyWindow == true {
-      dismiss()
-      return
+      finder.reset()
+      panel?.orderOut(nil)
+      previousApp = nil
     }
     desktop.toggle()
   }
 
-  func toggle() {
+  func toggle(command: String = "") {
     desktop.close()
     if panel?.isKeyWindow == true {
       dismiss()
       return
     }
     guard NSApp.modalWindow == nil else { return }
+
     if panel == nil {
       let window = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 650, height: 390),
@@ -135,7 +184,9 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
       window.isReleasedWhenClosed = false
       window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
       window.contentView = NSHostingView(
-        rootView: FinderView(finder: finder) { [weak self] in self?.dismiss() })
+        rootView: FinderView(finder: finder) { [weak self] in
+          self?.dismiss()
+        })
       window.minSize = NSSize(width: 540, height: 444)
       window.setContentSize(NSSize(width: 660, height: 420))
       window.center()
@@ -146,6 +197,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
       front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
     NSApp.activate()
     panel?.makeKeyAndOrderFront(nil)
+    if !command.isEmpty { finder.draft = command }
   }
 
   func dismiss() {

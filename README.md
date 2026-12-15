@@ -1,6 +1,8 @@
 # Reflex
 
-Press **⌃⌥⌘W** to start a saved group of apps. Press **⌃⌥⌘K** to highlight a button in the current window or preview an app switch. Press **⌃⌥⌘F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
+Press **⌃⌥⌘J** in any Mac app. Type or dictate a command, review the target and change your mind before you commit.
+
+<img src="docs/images/command-bar.png" width="560" alt="Reflex command bar with a microphone, commands menu and close button">
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
@@ -14,6 +16,25 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
+
+## Command bar
+
+Reflex opens at the top of the screen. Drag the bar by its background. Press **Return** to preview, **Esc** to dismiss, or use **…** for Files, Routines, Sandbox and the Ollama switch. The mic starts and finishes a dictation. Partial text appears below the bar. Only the final transcript enters routing.
+
+| Try | Result |
+| --- | --- |
+| Switch to Finder | Check the target and confirm with **⌘Return**. A brief message reports the result. |
+| Highlight Search | Point to a named control in the active window. Requires Accessibility. |
+| Find report.pdf | Send the request to Quick Find. Choose a folder before the first search. |
+| Start Coding | Review a saved workspace in Routines. |
+| Replay Coding | Check the saved search again. |
+| Move 42 to Review | Fill the sandbox command. Preview and approve on the board. |
+
+Direct commands skip inference. By default, Reflex sends other requests to Ollama on this Mac (`127.0.0.1:11434`) for a suggestion. Only the command and classification instructions are sent. No screen, file listing or app inventory is attached. The board's provider settings are separate. Edit the request or press Stop to discard a pending suggestion.
+
+<img src="docs/images/suggestion.png" width="560" alt="A local suggestion to switch to Finder, with Edit and Preview controls">
+
+For suggestions, run Ollama with `abliterant/qwen3.5-rana:9b` installed. Direct commands still work without Ollama. The model can suggest an app switch, highlight, file search, workspace start or replay. It cannot authorize a switch, copy a file path or perform arbitrary clicks. Test these suggestions with `REFLEX_COMMAND_TEST=1 swift test --filter CommandTests`.
 
 ## Routines
 
@@ -52,8 +73,8 @@ Workspaces use macOS Launch Services without Accessibility, a microphone or a mo
 
 Run `./scripts/run.sh --desktop` to open a separate development build at `.build/Reflex Desktop.app`. This keeps earlier builds and their permission entries intact. If another app owns a shortcut, use the corresponding button on the board. To inspect another app, invoke the shortcut inside that app.
 
-1. Open a Finder window with the Search button visible. Press **⌃⌥⌘K** and choose **Show Search**. Grant Accessibility to Reflex Desktop when prompted and repeat the command. The outline lets clicks through and clears after about six seconds.
-2. Type **Switch to Calculator** with Calculator already running. Return previews the switch. Check the app name, then confirm with the button or **⌘Return**. Reopen Desktop to see whether the original process came forward. Reflex requests activation through Launch Services. If the app quits during dispatch, macOS may reopen it. A new process counts as unverified.
+1. Open a Finder window with the Search button visible. Press **⌃⌥⌘K** and type **Show Search**. Grant Accessibility to Reflex Desktop when prompted and repeat the command. The outline lets clicks through and clears after about six seconds.
+2. Type **Switch to Calculator** with Calculator already running. Return previews the switch. Check the app name, then confirm with the button or **⌘Return**. Look for a brief message confirming whether the original process came forward. Reflex requests activation through Launch Services. If the app quits during dispatch, macOS may reopen it. A new process counts as unverified.
 3. Edit the command, start dictating, press Escape or leave the panel to discard a preview. A switch already sent to macOS cannot be recalled.
 
 Desktop uses local rules for text and on-device English dictation. **Show** and **Highlight** look for an exact, case-insensitive Accessibility title or description on button-like controls in the focused window. Reflex never presses the control. Duplicate matches, missing labels and large trees can prevent a highlight. Scans stop at 600 nodes or a three-second budget checked between nodes. No screenshots or model calls are needed.

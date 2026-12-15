@@ -30,8 +30,18 @@ struct FinderView: View {
     if picker.runModal() == .OK {
       folder = picker.url
       finder.reset()
+      submit(name)
     }
     focused = true
+  }
+
+  private func acceptDraft() {
+    guard let draft = finder.draft else { return }
+    finder.draft = nil
+    voice.cancel()
+    finder.reset()
+    name = draft
+    submit(draft)
   }
 
   private func submit(_ command: String) {
@@ -156,7 +166,9 @@ struct FinderView: View {
     }
     .padding(20).frame(minWidth: 520, minHeight: 420)
     .disabled(finder.dispatched)
+    .onChange(of: finder.draft) { acceptDraft() }
     .onAppear {
+      acceptDraft()
       permissionNeeded = !AXIsProcessTrusted()
       focused = true
     }

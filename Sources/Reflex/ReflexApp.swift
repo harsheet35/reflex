@@ -8,6 +8,7 @@ struct ReflexApp: App {
   var body: some Scene {
     Window("Reflex", id: "reflex") {
       Workspace(quickFind: quickFind)
+        .onAppear { DispatchQueue.main.async { quickFind.launchBar() } }
     }
     .defaultSize(width: 960, height: 790)
   }
@@ -50,7 +51,7 @@ private struct Workspace: View {
           quickFind.toggleDesktop()
         } label: {
           Label(
-            quickFind.desktopRegistered ? "Desktop   ⌃⌥⌘K" : "Desktop", systemImage: "macwindow")
+            quickFind.commandRegistered ? "Commands   ⌃⌥⌘J" : "Commands", systemImage: "macwindow")
         }.disabled(busy)
         Button {
           quickFind.toggle()
@@ -201,6 +202,15 @@ private struct Workspace: View {
         .environment(\.colorScheme, .dark)
       }
       .onAppear { focused = true }
+      .onChange(of: quickFind.sandboxDraft) {
+        guard let draft = quickFind.sandboxDraft else { return }
+        quickFind.sandboxDraft = nil
+        guard !busy else { return }
+        voice.cancel()
+        board.stop()
+        text = draft
+        focused = true
+      }
       .onReceive(
         NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
       ) { _ in

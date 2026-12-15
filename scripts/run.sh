@@ -15,6 +15,9 @@ esac
 swift build -c release
 app="$PWD/.build/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p .build/Reflex.iconset
+swift scripts/icon.swift
+iconutil -c icns .build/Reflex.iconset -o "$app/Contents/Resources/Reflex.icns"
 cp .build/release/Reflex "$app/Contents/MacOS/"
 ditto .build/release/Reflex_Reflex.bundle "$app/Contents/Resources/Reflex_Reflex.bundle"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -24,7 +27,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>Reflex</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleIconFile</key><string>Reflex.icns</string>
+<key>CFBundleVersion</key><string>9</string>
 <key>NSMicrophoneUsageDescription</key><string>Transcribe commands on this Mac when you activate the microphone.</string>
 </dict></plist>
 PLIST
