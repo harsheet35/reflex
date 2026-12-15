@@ -1,0 +1,46 @@
+import XCTest
+import WebKit
+@testable import Reflex
+
+final class BoardTests: XCTestCase {
+  @MainActor
+  private func waitFor(_ check: () -> Bool) async throws {
+    for _ in 0..<300 {
+      if check() { return }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    throw BoardTestError.timeout
+  }
+  private enum BoardTestError: Error { case timeout }
+
+  @MainActor
+  func testSteeringInWebKit() async throws {
+    let board = BoardController()
+    try await waitFor { board.ready }
+    board.preview("Move #42 to Review")
+    board.preview("Actually, Done")
+    try await waitFor { board.session.pending != nil }
+    let latest = try XCTUnwrap(board.session.pending)
+    XCTAssertEqual(latest.destination.rawValue, "Done")
+    _ = try await board.web.evaluateJavaScript("window.board.reorder(); true")
+    board.confirm(latest)
+    try await waitFor { board.session.inFlight == nil }
+    let count = try await board.web.evaluateJavaScript("document.querySelector('output').textContent")
+    XCTAssertEqual(count as? String, "1 write")
+    board.previewUndo()
+    let undo = try XCTUnwrap(board.session.pending)
+    board.confirm(undo)
+    try await waitFor { board.session.inFlight == nil }
+    let lane = try await board.web.evaluateJavaScript("window.board.read(42).ticket.lane")
+    XCTAssertEqual(lane as? String, "Inbox")
+    board.preview("Move #42 to Done")
+    try await waitFor { board.session.pending != nil }
+    let stale = try XCTUnwrap(board.session.pending)
+    _ = try await board.web.evaluateJavaScript("window.board.simulateEdit(); true")
+    board.confirm(stale)
+    try await waitFor { board.session.inFlight == nil }
+    XCTAssertNil(board.session.undo)
+    let writes = try await board.web.evaluateJavaScript("document.querySelector('output').textContent")
+    XCTAssertEqual(writes as? String, "3 writes")
+  }
+}

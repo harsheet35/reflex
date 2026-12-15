@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Launch board</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:22px 26px;color:#212627;background:#f6f6f3;font:14px -apple-system,sans-serif}
+header,h2,footer{display:flex;align-items:center;gap:10px}
+h1{font-size:21px;letter-spacing:-.6px;flex:1;margin:0}
+button{color:#343b3b;background:#fff;border:1px solid #d9dcd9;border-radius:8px;padding:7px 11px;cursor:pointer;font-weight:500}
+button:hover{background:#e7ecea}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+h2{font-size:14px;margin:4px 0 13px}
+h2:before{content:"";border-radius:50%;background:#929997;width:9px;height:9px}
+.Review h2:before{background:#e3a351}
+.Done h2:before{background:#229470}
+small,output{font:12px ui-monospace,monospace;color:#636d69}
+article,.ghost{border:1px solid #dfe3df;border-radius:12px;background:white;margin-bottom:10px;padding:13px 15px;box-shadow:0 2px 3px #10271705}
+strong{display:block;font-size:14px;margin:7px 0 13px}
+span{font-size:11px;background:#eff1ef;border-radius:5px;padding:3px 6px;color:#535d58}
+.active{border-color:#176a57;box-shadow:0 0 0 2px #176a57}
+.ghost{background:#e3f5ee;border:1.5px dashed #176a57;color:#175c4c;text-align:center}
+footer{border-top:1px solid #d9dcd9;padding-top:14px;font-weight:600}
+ol{list-style:none;padding:0;color:#45514c;font:13px ui-monospace,monospace;line-height:1.8}
+ol:empty:after{content:"No changes yet."}
+</style></head>
+<body>
+<header><h1>Launch board</h1><button id="reorder">Reverse rows</button><button id="edit">Simulate edit to #42</button></header>
+<main></main><footer>Board history <output></output></footer><ol aria-live="polite"></ol>
+<script src="board.js"></script>
+</body></html>
