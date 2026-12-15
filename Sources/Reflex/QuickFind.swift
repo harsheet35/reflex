@@ -5,6 +5,9 @@ import SwiftUI
 @MainActor
 final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
   @Published private(set) var registered = false
+  @Published private(set) var desktopRegistered = false
+  private let desktop = DesktopController()
+  private var desktopKey: EventHotKeyRef?
   let finder = FinderController()
   private var panel: NSPanel?
   private var key: EventHotKeyRef?
@@ -23,10 +26,12 @@ final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
           GetEventParameter(
             event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
             nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr, id.signature == 0x5246_4C58,
-          id.id == 1
+          (1...2).contains(id.id)
         else { return OSStatus(eventNotHandledErr) }
+        let desktop = id.id == 2
         MainActor.assumeIsolated {
-          Unmanaged<QuickFind>.fromOpaque(context).takeUnretainedValue().toggle()
+          let owner = Unmanaged<QuickFind>.fromOpaque(context).takeUnretainedValue()
+          if desktop { owner.toggleDesktop() } else { owner.toggle() }
         }
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
@@ -35,14 +40,30 @@ final class QuickFind: NSObject, NSApplicationDelegate, ObservableObject {
       RegisterEventHotKey(
         UInt32(kVK_ANSI_F), UInt32(cmdKey | optionKey | controlKey),
         EventHotKeyID(signature: 0x5246_4C58, id: 1), GetApplicationEventTarget(), 0, &key) == noErr
+    desktopRegistered =
+      RegisterEventHotKey(
+        UInt32(kVK_ANSI_K), UInt32(cmdKey | optionKey | controlKey),
+        EventHotKeyID(signature: 0x5246_4C58, id: 2), GetApplicationEventTarget(), 0, &desktopKey)
+      == noErr
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    if let desktopKey { UnregisterEventHotKey(desktopKey) }
     if let key { UnregisterEventHotKey(key) }
     if let handler { RemoveEventHandler(handler) }
   }
 
+  func toggleDesktop() {
+    guard NSApp.modalWindow == nil else { return }
+    if panel?.isKeyWindow == true {
+      dismiss()
+      return
+    }
+    desktop.toggle()
+  }
+
   func toggle() {
+    desktop.close()
     if panel?.isKeyWindow == true {
       dismiss()
       return

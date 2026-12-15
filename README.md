@@ -1,6 +1,6 @@
 # Reflex
 
-Press **Control + Option + Command + F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
+Press **⌃⌥⌘K** to highlight a button in the current window or preview an app switch. Press **⌃⌥⌘F** from another app to find a file on your Mac. Preview the path, copy it or reveal the file in Finder. The built-in ticket board lets you rehearse corrections, approval and undo.
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
@@ -14,6 +14,18 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
 The app loads its own temporary board in WebKit. Closing the session discards its contents. Finder, voice and model calls are opt-in. Local rules are the default. This script builds and opens an ad hoc signed development app in `.build/Reflex.app`. Rebuilding can require granting permissions again.
+
+## Desktop
+
+Run `./scripts/run.sh --desktop` to open a separate development build at `.build/Reflex Desktop.app`. This keeps earlier builds and their permission entries intact. If another app owns a shortcut, use the corresponding button on the board. To inspect another app, invoke the shortcut inside that app.
+
+1. Open a Finder window with the Search button visible. Press **⌃⌥⌘K** and choose **Show Search**. Grant Accessibility to Reflex Desktop when prompted and repeat the command. The outline lets clicks through and clears after about six seconds.
+2. Type **Switch to Calculator** with Calculator already running. Return previews the switch. Check the app name, then confirm with the button or **⌘Return**. Reopen Desktop to see whether the original process came forward. Reflex requests activation through Launch Services. If the app quits during dispatch, macOS may reopen it. A new process counts as unverified.
+3. Edit the command, start dictating, press Escape or leave the panel to discard a preview. A switch already sent to macOS cannot be recalled.
+
+Desktop uses local rules for text and on-device English dictation. **Show** and **Highlight** look for an exact, case-insensitive Accessibility title or description on button-like controls in the focused window. Reflex never presses the control. Duplicate matches, missing labels and large trees can prevent a highlight. Scans stop at 600 nodes or a three-second budget checked between nodes. No screenshots or model calls are needed.
+
+Run `REFLEX_DESKTOP_TEST=1 swift test --filter DesktopTests` with Accessibility enabled for the test host and Finder’s Search button visible. The opt-in test switches Finder windows using disposable files.
 
 ## Quick Find
 
