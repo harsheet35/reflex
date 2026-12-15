@@ -21,36 +21,36 @@ final class SessionTests: XCTestCase {
     var s = Session()
     let first = s.revision
     let old = move()
-    XCTAssertTrue(s.propose(old, for: first))
+    XCTAssertTrue(s.propose([old], for: first))
     s.invalidate()
-    XCTAssertTrue(!s.propose(old, for: first))
+    XCTAssertTrue(!s.propose([old], for: first))
     let newer = move(.done)
-    XCTAssertTrue(s.propose(newer, for: s.revision))
-    XCTAssertTrue(!s.dispatch(old))
-    XCTAssertTrue(s.pending == newer)
+    XCTAssertTrue(s.propose([newer], for: s.revision))
+    XCTAssertTrue(!s.dispatch([old]))
+    XCTAssertTrue(s.pending == [newer])
     s.invalidate()
-    XCTAssertTrue(!s.dispatch(newer))
+    XCTAssertTrue(!s.dispatch([newer]))
   }
 
   func testCommitOnceAndUndo() {
     var s = Session()
     let m = move()
-    XCTAssertTrue(s.propose(m, for: s.revision))
-    XCTAssertTrue(s.dispatch(m))
-    XCTAssertTrue(!s.dispatch(m))
+    XCTAssertTrue(s.propose([m], for: s.revision))
+    XCTAssertTrue(s.dispatch([m]))
+    XCTAssertTrue(!s.dispatch([m]))
     s.invalidate()
-    XCTAssertTrue(!s.propose(move(), for: s.revision))
-    XCTAssertTrue(s.finish(m, observed: m.expected))
-    XCTAssertTrue(s.undo?.ticket.version == 2)
-    XCTAssertTrue(s.undo?.destination == .inbox)
+    XCTAssertTrue(!s.propose([move()], for: s.revision))
+    XCTAssertEqual(s.finish([m], observed: [m.expected]), .verified)
+    XCTAssertTrue(s.undo?.first?.ticket.version == 2)
+    XCTAssertTrue(s.undo?.first?.destination == .inbox)
   }
 
   func testFailedReadback() {
     var s = Session()
     let m = move()
-    XCTAssertTrue(s.propose(m, for: s.revision))
-    XCTAssertTrue(s.dispatch(m))
-    XCTAssertTrue(!s.finish(m, observed: m.ticket))
+    XCTAssertTrue(s.propose([m], for: s.revision))
+    XCTAssertTrue(s.dispatch([m]))
+    XCTAssertEqual(s.finish([m], observed: [m.ticket]), .unknown)
     XCTAssertTrue(s.undo == nil)
   }
 }

@@ -36,3 +36,27 @@ test('a concurrent edit prevents undo even if the visible lane looks identical a
   assert.equal(b.commit(undo),false);
   assert.equal(b.verify(p),null);
 });
+
+test('a stale second ticket blocks the entire batch before the first write', () => {
+  const b = createBoard();
+  const second = proposal(b);
+  const first = {...b.read(16), destination:'Done', operation:crypto.randomUUID()};
+  b.simulateEdit();
+  assert.equal(b.commitAll([first, second]), false);
+  assert.equal(b.read(16).ticket.version, 1);
+  assert.equal(b.verify(first), null);
+});
+
+test('one receipt per ticket, exact replay only, full set required', () => {
+  const b = createBoard();
+  const batch = [42,16,71].map(id => ({...b.read(id), destination:'Done', operation:crypto.randomUUID()}));
+  assert.equal(b.commitAll([]), false);
+  assert.equal(b.commitAll([...batch, {...b.read(29), destination:'Done', operation:crypto.randomUUID()}]), false);
+  assert.equal(b.commitAll([batch[0], {...batch[0], operation:crypto.randomUUID()}]), false);
+  assert.equal(b.commitAll([batch[0], {...batch[1], operation:batch[0].operation}]), false);
+  b.reorder();
+  assert.ok(b.commitAll(batch));
+  assert.ok(b.commitAll(batch));
+  assert.equal(b.commitAll(batch.slice(1)), false);
+  for (const move of batch) assert.equal(b.verify(move).version, 2);
+});

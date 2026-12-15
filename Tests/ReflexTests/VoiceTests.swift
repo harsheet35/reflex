@@ -34,13 +34,15 @@ final class VoiceTests: XCTestCase {
     board.preview(text)
     for _ in 0..<250 where board.resolving { try await Task.sleep(for: .milliseconds(20)) }
     let move = try XCTUnwrap(board.session.pending)
-    XCTAssertEqual(move.ticket.id, 42)
-    XCTAssertEqual(move.destination.rawValue, "Review")
+    let ids = ProcessInfo.processInfo.environment["REFLEX_BATCH_SPEECH"] == "1" ? [42, 16] : [42]
+    XCTAssertEqual(move.map(\.ticket.id), ids)
+    XCTAssertEqual(move[0].ticket.id, 42)
+    XCTAssertEqual(move[0].destination.rawValue, "Review")
     XCTAssertNil(board.session.inFlight)
     board.stop(clearTarget: false)
     XCTAssertNil(board.session.pending)
     board.preview("Actually, Done.")
     for _ in 0..<250 where board.resolving { try await Task.sleep(for: .milliseconds(20)) }
-    XCTAssertEqual(board.session.pending?.destination.rawValue, "Done")
+    XCTAssertEqual(board.session.pending?.first?.destination.rawValue, "Done")
   }
 }

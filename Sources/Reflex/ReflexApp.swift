@@ -1,3 +1,4 @@
+import ReflexCore
 import SwiftUI
 import WebKit
 
@@ -7,7 +8,7 @@ struct ReflexApp: App {
     Window("Reflex", id: "reflex") {
       Workspace()
     }
-    .defaultSize(width: 910, height: 760)
+    .defaultSize(width: 960, height: 790)
   }
 }
 
@@ -28,7 +29,9 @@ private struct Workspace: View {
   @FocusState private var focused: Bool
 
   private var busy: Bool { board.session.inFlight != nil }
-  private var paused: Bool { board.session.pending == nil && !board.resolving }
+  private var paused: Bool {
+    board.session.pending == nil && !board.resolving && board.selected.isEmpty
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -49,19 +52,36 @@ private struct Workspace: View {
 
   private var sandbox: some View {
     BoardView(web: board.web)
+      .allowsHitTesting(!voice.active && !busy)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
             if let pending = board.session.pending {
-              VStack(alignment: .leading, spacing: 3) {
-                Text("#\(pending.ticket.id) · \(pending.ticket.title)").font(.headline)
-                Text(
-                  "\(pending.ticket.lane.rawValue) → \(pending.destination.rawValue) · v\(pending.ticket.version)"
-                )
-                .foregroundStyle(.mint).font(.body.weight(.medium))
+              VStack(alignment: .leading, spacing: 6) {
+                ForEach(pending, id: \.operation) { move in
+                  HStack {
+                    Text("#\(move.ticket.id)").monospacedDigit().foregroundStyle(.secondary)
+                    Text(move.ticket.title).font(.headline)
+                    Spacer()
+                    Text("\(move.ticket.lane.rawValue) → \(move.destination.rawValue)")
+                      .foregroundStyle(.mint)
+                    Text("v\(move.ticket.version)").font(.caption).foregroundStyle(.secondary)
+                    if pending.count > 1 && board.target != nil {
+                      Button {
+                        submit("Skip \(move.ticket.id)")
+                      } label: {
+                        Image(systemName: "xmark.circle")
+                      }.buttonStyle(.plain).help("Remove #\(move.ticket.id) from this move")
+                        .accessibilityLabel("Skip ticket \(move.ticket.id)")
+                    }
+                  }
+                }
               }
-              Spacer()
-              ApprovalButton(title: "Confirm move", handler: board, proposal: pending)
+              ApprovalButton(
+                title: pending == board.session.undo
+                  ? "Confirm undo"
+                  : (pending.count == 1 ? "Confirm move" : "Move \(pending.count) tickets"),
+                handler: board, proposal: pending)
             } else {
               Text(board.status).font(.headline).textSelection(.enabled)
               Spacer()
@@ -100,7 +120,7 @@ private struct Workspace: View {
                 })
             }
             TextField(
-              board.target == nil ? "Type a command" : "Type a correction",
+              board.target == nil ? "Move 42 and 16 to Review" : "Try “Actually, Done”",
               text: Binding(
                 get: { text },
                 set: {
@@ -127,19 +147,27 @@ private struct Workspace: View {
             }.disabled(voice.active).popover(isPresented: $settings) {
               ProviderSettings(board: board)
             }
-            if let target = board.target {
-              if board.session.pending?.destination.rawValue != "Done" {
-                Button("Actually, Done") { submit("Actually, Done") }
-                  .help("Change the destination of #\(target) to Done")
-                  .disabled(voice.active || board.resolving)
+            if board.target != nil || !board.selected.isEmpty {
+              Text(board.selected.isEmpty ? "Change to" : "Preview in")
+              ForEach(
+                Lane.allCases.filter {
+                  $0 != board.session.pending?.first?.destination
+                    && !(board.session.pending?.map(\.ticket.lane).contains($0) ?? false)
+                }, id: \.self
+              ) { lane in
+                Button(lane.rawValue) {
+                  text = ""
+                  board.choose(lane)
+                }
+                .disabled(voice.active || board.resolving)
               }
             } else if let undo = board.session.undo {
-              Button("Preview undo · #\(undo.ticket.id) to \(undo.destination.rawValue)") {
+              Button("Preview undo · " + undo.map(\.ticket.id).labels) {
                 text = ""
                 board.previewUndo()
               }.disabled(!paused || voice.active)
             } else {
-              Button("Move #42 to Review") { submit("Move #42 to Review") }
+              Button("Move 42 and 16 to Review") { submit("Move 42 and 16 to Review") }
                 .disabled(voice.active || board.resolving)
             }
             Spacer()
