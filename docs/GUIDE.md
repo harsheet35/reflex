@@ -29,7 +29,7 @@ For a fast local vision preview, choose Ollama and `abliterant/qwen3.5-rana:9b`.
 
 Try **Steps: next tab; zoom in; scroll down** from the bookmark menu. Reflex checks the focused window between steps. Save a request to reuse it in that app. Reopening a saved request starts in Simulate.
 
-Read [permissions, data flow and limitations](FREEFALL.md) before sharing real windows. The [disk image](https://github.com/harsheet35/reflex/releases/tag/v0.2.0) bundles its own Python runtime. Only source builds from `run.sh` need the adjacent `.build/brain` environment.
+Read [permissions, data flow and limitations](FREEFALL.md) before sharing real windows. The [disk image](https://github.com/harsheet35/reflex/releases/latest) bundles its own Python runtime. Only source builds from `run.sh` need the adjacent `.build/brain` environment.
 
 ## Run without the planner
 

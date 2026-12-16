@@ -17,46 +17,36 @@ for base in [16, 32, 128, 256, 512] {
     NSGraphicsContext.current!.cgContext.scaleBy(x: factor, y: factor)
     let tile = NSBezierPath(
       roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
-    gradient(
-      tile, NSColor(srgbRed: 0.10, green: 0.26, blue: 0.31, alpha: 1),
-      NSColor(srgbRed: 0.025, green: 0.05, blue: 0.12, alpha: 1))
-    NSColor.white.withAlphaComponent(0.21).setStroke()
-    tile.lineWidth = 5
+    let ink = NSColor(srgbRed: 0.025, green: 0.115, blue: 0.145, alpha: 1)
+    gradient(tile, NSColor(srgbRed: 0.65, green: 1, blue: 0.87, alpha: 1),
+      NSColor(srgbRed: 0.09, green: 0.82, blue: 0.66, alpha: 1))
+    NSColor.white.withAlphaComponent(0.48).setStroke()
+    tile.lineWidth = 6
     tile.stroke()
-    let leg = NSBezierPath()
-    leg.move(to: NSPoint(x: 416, y: 533))
-    leg.line(to: NSPoint(x: 584, y: 533))
-    leg.line(to: NSPoint(x: 778, y: 246))
-    leg.line(to: NSPoint(x: 676, y: 246))
-    leg.curve(
-      to: NSPoint(x: 578, y: 299), controlPoint1: NSPoint(x: 630, y: 246),
-      controlPoint2: NSPoint(x: 600, y: 264))
-    leg.close()
-    gradient(
-      leg, NSColor(srgbRed: 0.01, green: 0.36, blue: 0.51, alpha: 1),
-      NSColor(srgbRed: 0.35, green: 0.96, blue: 1, alpha: 1))
-    let ribbon = NSBezierPath()
-    ribbon.move(to: NSPoint(x: 248, y: 779))
-    ribbon.line(to: NSPoint(x: 569, y: 779))
-    ribbon.curve(
-      to: NSPoint(x: 568, y: 408), controlPoint1: NSPoint(x: 842, y: 779),
-      controlPoint2: NSPoint(x: 833, y: 408))
-    ribbon.line(to: NSPoint(x: 433, y: 408))
-    ribbon.line(to: NSPoint(x: 322, y: 246))
-    ribbon.line(to: NSPoint(x: 232, y: 246))
-    ribbon.line(to: NSPoint(x: 388, y: 532))
-    ribbon.line(to: NSPoint(x: 561, y: 532))
-    ribbon.curve(
-      to: NSPoint(x: 561, y: 653), controlPoint1: NSPoint(x: 658, y: 532),
-      controlPoint2: NSPoint(x: 658, y: 653))
-    ribbon.line(to: NSPoint(x: 391, y: 653))
-    ribbon.curve(
-      to: NSPoint(x: 280, y: 718), controlPoint1: NSPoint(x: 337, y: 653),
-      controlPoint2: NSPoint(x: 302, y: 676))
-    ribbon.close()
-    gradient(
-      ribbon, NSColor(srgbRed: 0.81, green: 1, blue: 0.94, alpha: 1),
-      NSColor(srgbRed: 0.07, green: 0.91, blue: 0.7, alpha: 1))
+
+    // The negative space between the bowl and the folded leg forms a pointer.
+    let mark = NSBezierPath()
+    mark.move(to: NSPoint(x: 238, y: 766))
+    mark.line(to: NSPoint(x: 568, y: 766))
+    mark.curve(to: NSPoint(x: 635, y: 411),
+      controlPoint1: NSPoint(x: 810, y: 766), controlPoint2: NSPoint(x: 833, y: 466))
+    mark.line(to: NSPoint(x: 780, y: 250))
+    mark.line(to: NSPoint(x: 599, y: 250))
+    mark.line(to: NSPoint(x: 391, y: 505))
+    mark.line(to: NSPoint(x: 557, y: 505))
+    mark.curve(to: NSPoint(x: 557, y: 636),
+      controlPoint1: NSPoint(x: 651, y: 505), controlPoint2: NSPoint(x: 651, y: 636))
+    mark.line(to: NSPoint(x: 344, y: 636))
+    mark.close()
+    ink.setFill()
+    mark.fill()
+    let pointer = NSBezierPath()
+    pointer.move(to: NSPoint(x: 260, y: 535))
+    pointer.line(to: NSPoint(x: 454, y: 298))
+    pointer.line(to: NSPoint(x: 343, y: 327))
+    pointer.line(to: NSPoint(x: 260, y: 235))
+    pointer.close()
+    gradient(pointer, ink, NSColor(srgbRed: 0.04, green: 0.26, blue: 0.32, alpha: 1))
     NSGraphicsContext.restoreGraphicsState()
     let suffix = scale == 2 ? "@2x" : ""
     let url = URL(fileURLWithPath: ".build/Reflex.iconset/icon_\(base)x\(base)\(suffix).png")

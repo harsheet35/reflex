@@ -103,7 +103,7 @@ struct AgentView: View {
         .font(.callout).foregroundStyle(mode == .background ? Color.orange : Color.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack {
-        TextField("What should Reflex do here?", text: $prompt)
+        TextField("Try “Locate Search” or “Click Next”", text: $prompt)
           .textFieldStyle(.plain).font(.system(size: 16)).focused($focused)
           .disabled(agent.active || voice.active)
         if #available(macOS 26, *) {
@@ -197,6 +197,14 @@ struct AgentView: View {
           plan.hosted ? "Cloud · Approval required for each request" : "Local server")
           .font(.caption).foregroundStyle(mint)
       }
+      if request.isEmpty && !voice.active && !agent.active {
+        HStack {
+          ForEach(["Locate Search", "Click Next", "Zoom in"], id: \.self) { example in
+            Button(example) { prompt = example; focused = true }
+              .help("Fill the command field without running it")
+          }
+        }
+      }
       Divider()
       ScrollView {
         Text(listening ? voice.feedback + "\n" + agent.status : voice.active ? voice.feedback : agent.status + (agent.active || agent.meter.isEmpty ? "" : "\n" + agent.meter))
@@ -208,7 +216,7 @@ struct AgentView: View {
         if let ms = agent.elapsed { Text("First result · \(ms) ms").monospacedDigit() }
       }.font(.caption).foregroundStyle(mint)
     }
-    .padding(18).frame(width: 560, height: 370)
+    .padding(18).frame(width: 560, height: 406)
     .background(Color(red: 0.06, green: 0.1, blue: 0.14), in: RoundedRectangle(cornerRadius: 20))
     .environment(\.colorScheme, .dark)
     .onChange(of: request) { _, _ in useVision = false }

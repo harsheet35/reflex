@@ -21,8 +21,8 @@ struct Welcome: View {
         }
       }
       VStack(alignment: .leading, spacing: 10) {
-        Text("Try a move on the sample board").font(.headline)
-        Text("Preview ticket #42 in Review. Confirm it, change the destination or press Esc. No keys or permissions needed.")
+        Text("Try changing your mind").font(.headline)
+        Text("Preview moving #42 to Review. Choose Done instead, then confirm or press Esc. This sample stays on your Mac.")
           .fixedSize(horizontal: false, vertical: true)
         Button { finish(true) } label: {
           Text(ready ? "Preview a move" : "Loading board…").fontWeight(.semibold)
@@ -31,7 +31,10 @@ struct Welcome: View {
         }.buttonStyle(.plain).disabled(!ready)
       }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
         .background(mint.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-      Text("Optional access").font(.headline)
+      Text("Use Reflex in other apps").font(.headline)
+      Text("Open Calculator, press " + (shortcut.isEmpty ? "the shortcut" : shortcut) + " and type “Locate 7”. Press Return, then choose Highlight. Only Screen Recording is needed.")
+        .font(.callout).fixedSize(horizontal: false, vertical: true)
+      Text("Optional permissions").fontWeight(.medium).foregroundStyle(mint)
       permission("Accessibility", "Highlight and press named controls", access, "Privacy_Accessibility") {
         if !AXIsProcessTrusted() {
           let key = "AXTrustedCheckOptionPrompt"

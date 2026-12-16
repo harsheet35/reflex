@@ -24,6 +24,10 @@ struct DesktopView: View {
   }
   private func submit(_ command: String) {
     expanded = false
+    if desktop.guide == nil, command.lowercased().hasPrefix("locate "), ScreenLabel.query(command) != nil {
+      desktop.openAgent(command)
+      return
+    }
     if desktop.guide == nil, command.lowercased().hasPrefix("agent ") {
       desktop.openAgent(String(command.dropFirst(6)))
       return
@@ -50,7 +54,7 @@ struct DesktopView: View {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 43, height: 43)
           .accessibilityLabel("Reflex")
         TextField(
-          desktop.guide == nil ? "Ask Reflex or type a command" : "Next, back or a button name",
+          desktop.guide == nil ? "Try “Locate Search”" : "Next, back or a button name",
           text: Binding(
             get: { text },
             set: {
@@ -122,6 +126,14 @@ struct DesktopView: View {
             tool("Show controls", "scope") { submit("Show controls") }
               .foregroundStyle(desktop.showing ? accent : .white)
           }
+          if text.isEmpty && !voice.active && desktop.guide == nil && desktop.source != .current,
+            Bundle.main.url(forResource: "session", withExtension: "py") != nil {
+            Button("Agent") { desktop.openAgent("") }
+              .buttonStyle(.plain).font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(accent).padding(.horizontal, 12).frame(height: 32)
+              .background(accent.opacity(0.12), in: Capsule())
+              .help("Preview a task in this app")
+          }
           tool("Commands and settings", expanded ? "chevron.up" : "ellipsis") {
             desktop.reset()
             expanded.toggle()
@@ -136,7 +148,7 @@ struct DesktopView: View {
             ], startPoint: .leading, endPoint: .trailing), in: Capsule()
         )
         .overlay(
-          Capsule().stroke(focused ? accent.opacity(0.78) : .white.opacity(0.32), lineWidth: 1.5))
+          Capsule().strokeBorder(focused ? accent.opacity(0.6) : .white.opacity(0.24), lineWidth: 1))
       if height > 64 {
         VStack(alignment: .leading, spacing: 8) {
           if expanded {

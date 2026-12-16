@@ -7,8 +7,11 @@ struct ApprovalButton<Handler: ApprovalHandler>: View {
   let proposal: Handler.Proposal
 
   var body: some View {
-    Button(title) { handler.confirm(proposal) }
-      .buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
+    Button { handler.confirm(proposal) } label: {
+      Text(title).fontWeight(.semibold).foregroundStyle(.black)
+        .padding(.horizontal, 13).frame(minHeight: 30)
+        .background(Color(red: 0.41, green: 0.95, blue: 0.81), in: Capsule())
+    }.buttonStyle(.plain)
   }
 }
 

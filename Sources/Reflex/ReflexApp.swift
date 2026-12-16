@@ -38,9 +38,12 @@ private struct Workspace: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack {
-        Label("Sandbox", systemImage: "rectangle.3.group").font(.headline)
+        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
+          .accessibilityHidden(true)
+        Text("Reflex").font(.system(size: 17, weight: .bold))
+        Text("Sandbox").foregroundStyle(.secondary)
         Spacer()
-        Button("Setup") { welcome = true }.disabled(busy)
+        Button("Setup") { voice.cancel(); board.stop(); welcome = true }.disabled(busy)
         Button {
           quickFind.toggleWorkspaces()
         } label: {
@@ -181,7 +184,7 @@ private struct Workspace: View {
               ProviderSettings(board: board)
             }
             if board.target != nil || !board.selected.isEmpty {
-              Text(board.selected.isEmpty ? "Change to" : "Preview in")
+              Text(board.selected.isEmpty ? "Change to" : "Preview in").font(.callout)
               ForEach(
                 Lane.allCases.filter {
                   $0 != board.session.pending?.first?.destination
@@ -191,7 +194,7 @@ private struct Workspace: View {
                 Button(lane.rawValue) {
                   text = ""
                   board.choose(lane)
-                }
+                }.controlSize(.large).font(.body.weight(.medium))
                 .disabled(voice.active || board.resolving)
               }
             } else if let undo = board.session.undo {

@@ -2,13 +2,13 @@
 
 ## Reflex Studio
 
-The [Mac download](https://github.com/harsheet35/reflex/releases/tag/v0.2.0) includes the Freefall runtime. The sample board is local. Use **Setup** to add permissions as needed.
+The [Mac download](https://github.com/harsheet35/reflex/releases/latest) includes the Freefall runtime. The sample board is local. Use **Setup** to add permissions as needed.
 
 * **Locate** reads a single visible app window with Apple Vision. It highlights one matching line. No model receives the image. Choose **Use model** explicitly to switch paths.
 * **Live voice** listens locally for up to one minute on macOS 26. Try “Locate Search” or “Stop”. It only guides. The speaker button can read responses aloud. Turn it off around sensitive material.
 * **Steps: click A; click B** previews named buttons or links already present in the window. In Take action, review the full list before confirming. Each press can change app state. Earlier steps may already have run when a later step stops.
 
-Open **…** in the command bar over another app and choose **Agent**. You can also prefix a request with `Agent `. Check the app name, mode, model and text before starting. On macOS 26+, the microphone transcribes locally. Dictating a correction stops the current session and lets you review the replacement.
+Choose **Agent** on the empty command bar over another app. You can also prefix a request with `Agent `. Check the app name, mode, model and text before starting. On macOS 26+, the microphone transcribes locally. Dictating a correction stops the current session and lets you review the replacement.
 
 ### What Share allows
 
