@@ -4,7 +4,7 @@ Find a button, highlight text or preview a task on your Mac. Start with a sample
 
 **[Download Reflex Studio for Apple Silicon](https://github.com/harsheet35/reflex/releases/download/v0.2.0/Reflex-Studio-arm64.dmg)** · [Release notes and checksum](https://github.com/harsheet35/reflex/releases/tag/v0.2.0)
 
-macOS 14+ on an M-series Mac. Voice needs macOS 26+. The sample board runs offline. No account, terminal, model or permissions required.
+The download requires macOS 14+ on an M-series Mac. Voice needs macOS 26+. Windows is unsupported. The sample board runs offline. No account, terminal, model or permissions required.
 
 <img src="docs/images/welcome.png" width="455" alt="Reflex opens with Preview a move and optional permissions below.">
 
@@ -35,10 +35,10 @@ Open Calculator with one window. Press **Control + Option + Command + J**. Type 
 
 ## Build from source
 
-Install Xcode 26+, Git and uv. Use the Studio branch for the current app.
+Install Xcode 26+, Git and uv.
 
 ```sh
-git clone --branch reflex-studio --recurse-submodules https://github.com/harsheet35/reflex.git
+git clone --recurse-submodules https://github.com/harsheet35/reflex.git
 cd reflex
 ./scripts/run.sh --studio
 ```
