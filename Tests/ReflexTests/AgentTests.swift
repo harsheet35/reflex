@@ -5,6 +5,37 @@ import XCTest
 @testable import Reflex
 
 final class AgentTests: XCTestCase {
+  func testRoutingAndUsage() {
+    for provider in Planner.allCases {
+      let shortcut = PlannerRequest(provider: provider, model: "", instruction: "Steps: zoom in; next tab",
+                                    mode: .dryRun, bundle: "example")
+      XCTAssertTrue(shortcut.ready)
+      XCTAssertFalse(shortcut.hosted)
+      XCTAssertTrue(shortcut.spec.hasPrefix("ollama:"))
+    }
+    let request = PlannerRequest(provider: .openai, model: UUID().uuidString,
+                                 instruction: "Find search", mode: .dryRun, bundle: "example")
+    XCTAssertTrue(request.hosted)
+    XCTAssertEqual(request.receipt(nil), "OpenAI · Usage unknown")
+    XCTAssertEqual(request.receipt("reflex-usage null"), "OpenAI · Usage unknown")
+    XCTAssertEqual(request.receipt("reflex-usage [1,120,12]"), "120 in · 12 out · Cost unknown")
+    defer { UserDefaults.standard.removeObject(forKey: request.rateKey) }
+    UserDefaults.standard.set(["1", "5"], forKey: request.rateKey)
+    XCTAssertEqual(request.receipt("reflex-usage [1,120,12]"), "120 in · 12 out · Est. $0.000180")
+  }
+
+  func testTemporaryKey() throws {
+    struct TestKey: PersonalKey { let service = "Reflex.Test." + UUID().uuidString }
+    let key = TestKey()
+    defer { try? key.removeKey() }
+    try key.save("fixture")
+    XCTAssertEqual(try key.key(), "fixture")
+    try key.save("updated")
+    XCTAssertEqual(try key.key(), "updated")
+    try key.removeKey()
+    XCTAssertThrowsError(try key.key())
+  }
+
   func testRepeatedReceiptsCannotAdvanceReplay() {
     var receipts = TaskReceipts()
     var task = TaskUpdated(taskID: "1", state: "done", title: "zoom in", origin: "model")

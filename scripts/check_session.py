@@ -14,11 +14,16 @@ from websockets.exceptions import ConnectionClosed
 
 
 async def exercise(vendor, endpoint):
+    hosted = vendor not in {"ollama", "lmstudio", "vllm"}
     child = await asyncio.create_subprocess_exec(
         sys.executable, "-I", str(Path(__file__).with_name("session.py")), vendor + ":fixture",
+        *(["--share-once"] if hosted else []), stdin=asyncio.subprocess.PIPE,
         env={"FREEFALL_" + vendor.upper() + "_BASE_URL": endpoint},
         stdout=asyncio.subprocess.PIPE)
     try:
+        if hosted:
+            child.stdin.write(b"fixture-token")
+        child.stdin.close()
         address = (await child.stdout.readline()).decode().strip()
         base = "ws://127.0.0.1:" + address
         async with connect(base + "invalid", proxy=None) as denied:
@@ -58,6 +63,18 @@ async def exercise(vendor, endpoint):
                 assert commands and all(c["seq"] == seq for c in commands), commands
                 if seq == 1:
                     assert commands[0]["line"].startswith("click "), commands
+                    if hosted:
+                        await send("computer.command.results", results=[
+                            dict(cmd_id=c["cmd_id"], at=seq, ok=True, error="") for c in commands])
+                        if not any(c["line"].startswith("done ") for c in commands):
+                            finish = (await wait("computer.commands"))["cmds"]
+                            assert all(c["line"].startswith("done ") for c in finish)
+                            await send("computer.command.results", results=[
+                                dict(cmd_id=c["cmd_id"], at=seq, ok=True, error="") for c in finish])
+                        done = await wait("task.updated", state="done", task_id=task["task_id"])
+                        assert done["notes"][-1] == "reflex-usage [1,120,12]", done
+                        print(vendor, "verified model, image, key and usage")
+                        break
                     await send("computer.input.nack", scope="user-input", cmd_ids=[])
                     await wait("task.updated", state="stopped")
                     continue
@@ -68,7 +85,8 @@ async def exercise(vendor, endpoint):
                     dict(cmd_id=c["cmd_id"], at=seq, ok=True, error="") for c in commands])
                 done = await wait("task.updated", state="done", task_id=task["task_id"])
                 assert done["origin"] == "user"
-            print(f"{vendor}: {len(times)} instant proposals, median {statistics.median(times):.2f} ms, "
+            if times:
+                print(f"{vendor}: {len(times)} instant proposals, median {statistics.median(times):.2f} ms, "
                   f"max {max(times):.2f} ms. Synthetic frames, no desktop execution.")
         assert await asyncio.wait_for(child.wait(), 4) == 0
     finally:
@@ -78,6 +96,14 @@ async def exercise(vendor, endpoint):
 
 
 async def main():
+    for flags, expected in [([], b"Consent required"), (["--share-once"], b"Missing provider key")]:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable, "-I", str(Path(__file__).with_name("session.py")), "openai:fixture", *flags,
+            env={}, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE)
+        out, err = await child.communicate()
+        assert child.returncode and not out and expected in err
+
     requests = []
 
     async def planner(reader, writer):
@@ -85,10 +111,27 @@ async def main():
             headers = (await reader.readuntil(b"\r\n\r\n")).decode().lower()
             size = int(headers.split("content-length: ")[1].split("\r")[0])
             data = json.loads(await reader.readexactly(size))
-            assert data["model"] == "fixture" and "data:image/jpeg" in json.dumps(data)
-            requests.append(data["model"])
-            event = {"choices": [{"delta": {"content": 'click 200 180\ndone "found"\n'}}]}
-            body = ("data: " + json.dumps(event) + "\n\ndata: [DONE]\n\n").encode()
+            assert "image/jpeg" in json.dumps(data)
+            if vendor not in {"ollama", "lmstudio", "vllm"}:
+                assert "fixture-token" in headers
+            assert data.get("model") == "fixture" or "/models/fixture:" in headers
+            requests.append(vendor)
+            usage = {"input_tokens": 120, "output_tokens": 12}
+            text = 'click 200 180\ndone "found"\n'
+            if vendor == "openai":
+                events = [{"type": "response.output_text.delta", "delta": text},
+                          {"type": "response.completed", "response": {"usage": usage}}]
+            elif vendor == "anthropic":
+                events = [{"type": "message_start", "message": {"usage": usage}},
+                          {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}},
+                          {"type": "message_delta", "usage": usage}, {"type": "message_stop"}]
+            elif vendor == "gemini":
+                events = [{"candidates": [{"content": {"parts": [{"text": text}]}}],
+                           "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 12}}]
+            else:
+                events = [{"choices": [{"delta": {"content": text}}],
+                           "usage": {"prompt_tokens": 120, "completion_tokens": 12}}]
+            body = ("".join("data: " + json.dumps(e) + "\n\n" for e in events) + "data: [DONE]\n\n").encode()
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                          b"Connection: close\r\n\r\n" + body)
             await writer.drain()
@@ -97,7 +140,7 @@ async def main():
 
     async with await asyncio.start_server(planner, "127.0.0.1", 0) as server:
         endpoint = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1"
-        for vendor in ["ollama", "lmstudio", "vllm"]:
+        for vendor in ["ollama", "lmstudio", "vllm", "openai", "anthropic", "gemini", "deepseek", "openrouter", "vercel"]:
             requests.clear()
             await exercise(vendor, endpoint)
             assert len(requests) == 1, "Navigation unexpectedly called a planner"

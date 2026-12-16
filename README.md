@@ -8,14 +8,16 @@ Press **⌃⌥⌘J** in any Mac app. Type or dictate a command, review the targe
 
 ## Try the app agent
 
-Reflex Studio brings Freefall's planner and overlay into the command bar. Use a local vision model through Ollama, LM Studio or vLLM. Start your model server, then run these commands with Xcode 26+, Git and uv installed.
+Reflex Studio brings Freefall's planner and overlay into the command bar. Choose Ollama, LM Studio or vLLM locally, or use OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek or Vercel AI Gateway. Run these commands with Xcode 26+, Git and uv installed.
 
 ```sh
 git submodule update --init ThirdParty/Freefall
 ./scripts/run.sh --studio
 ```
 
-Close other Reflex builds first so the shortcut is available. In a disposable app window, press **⌃⌥⌘J**, type **Agent zoom in** and press Return. Choose a server and enter its installed model name. **Share & simulate** starts app capture and previews commands without posting clicks or keys. **Guide me** shows targets. **Take action** allows immediate input in the app, with Freefall's risk checks. Use **Stop** to end capture and cancel pending work.
+Close other Reflex builds first so the shortcut is available. In a disposable app window, press **⌃⌥⌘J**, type **Agent zoom in** and press Return. This shortcut needs no key or running model. **Simulate** starts app capture and previews commands without posting clicks or keys. **Guide me** shows targets. **Take action** allows immediate input in the app, with Freefall's risk checks. Use **Stop** to end capture and cancel pending work.
+
+For visual requests, enter a vision model ID from your chosen provider. Start the server for a local model. For a hosted model, open the gear, save a personal key to Keychain and optionally set input and output prices. **Review sharing** shows what will leave your Mac. **Share once** approves one request, which can include several screenshots and model calls. Even simulation can send data and incur charges.
 
 Try **Steps: next tab; zoom in; scroll down** from the bookmark menu. Reflex checks the focused window between steps. Save a request to reuse it in that app. Reopening a saved request starts in Simulate.
 

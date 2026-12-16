@@ -2,14 +2,22 @@
 
 ## Reflex Studio
 
-Open **…** in the command bar over another app and choose **Agent**. You can also prefix a request with `Agent `. Check the app name, mode, model and text before clicking Share. On macOS 26+, the microphone transcribes locally. Dictating a correction stops the current session and lets you review the replacement.
+Open **…** in the command bar over another app and choose **Agent**. You can also prefix a request with `Agent `. Check the app name, mode, model and text before starting. On macOS 26+, the microphone transcribes locally. Dictating a correction stops the current session and lets you review the replacement.
 
 ### What Share allows
 
 * All modes use Screen Recording to capture the selected app's windows. Multiple windows can be visible. The planner can receive app pixels, Accessibility information and the task. Avoid sensitive windows. Use a trusted local model server. A server can log or forward its inputs.
-* Studio runs a short-lived Freefall planner on a random loopback port. One session can connect using a random URL. The planner uses a local decider. Ollama, LM Studio and vLLM use ports 11434, 1234 and 8000 respectively. No API keys are passed to the process. The separate MCP integration below has different permissions.
+* Studio runs a short-lived Freefall planner on a random loopback port. One session can connect using a random URL. The planner uses a local decider. Ollama, LM Studio and vLLM use ports 11434, 1234 and 8000 respectively. The local route receives no API key. The separate MCP integration below has different permissions.
 * Simulate records input plans. Guide shows targets. Take action allows real app input, including clicks, typing, scrolling and shortcuts. It requires Accessibility and a working takeover monitor. Freefall may ask for confirmation on risky actions. A normal step can run immediately. Actions inside an app can affect other systems.
 * Stop, closing the panel, task completion or switching apps ends the session. Escape works while the panel has focus. Global Escape depends on macOS event permissions. Stopping cannot reverse an action already sent. First result measures dispatch to the first executor response, excluding startup. A planner completion does not verify the resulting app state.
+
+### Providers and costs
+
+Exact tab, scroll and zoom commands run locally, including sequences of up to six steps. Other requests use the selected planner. Reflex never escalates a local failure to a hosted provider. Choose a vision-capable model ID. A provider may also offer text-only models that reject images.
+
+Studio stores each hosted key separately in macOS Keychain. After **Share once**, it passes only that provider’s key through a private stdin pipe. Approval applies to one app, instruction, model, provider and mode. Editing the request cancels pending approval. A single run may send several frames. Simulate and Guide also require approval for hosted planning. **Stop** cannot recall data already sent.
+
+The gear accepts optional USD prices per million input and output tokens for each model. Completed runs use reported token counts. Missing usage, interrupted sessions or missing prices leave the corresponding totals unknown. Estimates exclude unreported usage, caching adjustments, retries without usage and provider fees. Check the provider invoice for actual charges.
 
 ### Reuse a request
 
@@ -26,7 +34,7 @@ node --test Tests/board.test.cjs
 .build/brain/bin/python -I scripts/check_session.py
 ```
 
-The protocol check uses generated JPEGs, a loopback fixture that streams a scripted response and synthetic command acknowledgments. It tests interruption, invalid session URLs and the six navigation actions across all three provider adapters. It measures proposal latency only. It does not evaluate a real model, foreground apps or capture your desktop.
+The protocol check uses generated JPEGs, a loopback fixture that streams a scripted response and synthetic command acknowledgments. It tests interruption, invalid session URLs and the six navigation actions across three local adapters. It checks six hosted adapters against fake endpoints, including authentication headers, image payloads and token receipts. It rejects missing consent and empty keys. It measures proposal latency only. It does not evaluate a real model, foreground apps or capture your desktop.
 
 ## Native integration
 
@@ -70,6 +78,10 @@ This invokes Freefall's instant parser on a synthetic 1440 × 900 display. No sc
 Local MCP discovery and the Reflex review request were tested separately. Live MCP actions, continuous audio, hosted screen streaming, arbitrary cross-app planning and comparative end-to-end performance remain unverified.
 
 ## Local grounding pilot
+
+The latest light-mode rerun scored 3/4 for Reflex, 0/4 for stock Freefall and 3/4 for Freefall configured with the same coordinate system. Each scored 3/3 on navigation. Reflex now routes ordinal requests like “Open the third invoice result” to the visual planner. It proposed (168, 367), nine pixels above the target. Both Freefall configurations proposed an app launch. The three correct Reflex proposals took 7.51, 7.94 and 7.71 seconds. The calibrated control varied between runs, so the original one-hit lead did not hold.
+
+### Original run
 
 On 2026-12-16, we compared the pinned Freefall server (7709dd5) and the Reflex session wrapper with the same Ollama model, `abliterant/qwen3.5-rana:9b`, and local decider. The fixture shows an invoice search box, three results and a Send button. Each request starts a fresh dry-run session. Timing starts at text submission and ends at the first proposed command, with a 16-second deadline. The harness never dispatches input.
 

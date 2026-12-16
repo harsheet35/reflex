@@ -77,7 +77,7 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     let host = NSHostingView(rootView: view)
     host.sizingOptions = []
     panel.contentView = host
-    resize(height: 320)
+    resize(height: 370)
   }
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false

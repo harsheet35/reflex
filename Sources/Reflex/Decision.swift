@@ -10,10 +10,21 @@ enum Provider: String, CaseIterable, Identifiable, Sendable {
   var id: Self { self }
   var hosted: Bool { self == .jev || self == .openAI }
 
+}
+
+protocol PersonalKey {
+  var service: String { get }
+}
+
+extension Provider: PersonalKey {
+  var service: String { "Reflex.\(rawValue)" }
+}
+
+extension PersonalKey {
   var keyQuery: [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "Reflex.\(rawValue)",
+      kSecAttrService as String: service,
       kSecAttrAccount as String: "personal",
     ]
   }
@@ -29,6 +40,11 @@ enum Provider: String, CaseIterable, Identifiable, Sendable {
     } else if status != errSecSuccess {
       throw DecisionError.key
     }
+  }
+
+  func removeKey() throws {
+    let status = SecItemDelete(keyQuery as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else { throw DecisionError.key }
   }
 
   func key() throws -> String {

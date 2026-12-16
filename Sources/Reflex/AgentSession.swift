@@ -3,17 +3,6 @@ import FreefallClient
 import FreefallCore
 import SwiftUI
 
-enum LocalPlanner: String, CaseIterable {
-  case ollama, lmstudio, vllm
-  var name: String {
-    switch self {
-    case .ollama: "Ollama"
-    case .lmstudio: "LM Studio"
-    case .vllm: "vLLM"
-    }
-  }
-}
-
 struct NavigationSteps {
   static let actions = ["next tab", "previous tab", "zoom in", "zoom out", "scroll down", "scroll up"]
 
@@ -84,12 +73,13 @@ final class AgentSession: ObservableObject {
     return config
   }
 
-  func start(mode: InputMode, planner: LocalPlanner, model: String, instruction: String) {
-    guard !active, !instruction.isEmpty, !model.isEmpty, mode != .drive else { return }
-    guard !model.lowercased().contains("cloud") else {
-      status = "Choose a local model."
-      return
-    }
+  @Published private(set) var meter = ""
+
+  func start(_ request: PlannerRequest, approved: PlannerRequest? = nil) {
+    let mode = request.mode
+    let instruction = request.instruction
+    guard !active, !instruction.isEmpty, request.ready, mode != .drive,
+      request.bundle == bundle, !request.hosted || approved == request else { return }
     guard !app.isTerminated, app.isActive,
       NSRunningApplication.runningApplications(withBundleIdentifier: bundle).count == 1
     else { status = "Reopen Reflex over the target app."; return }
@@ -121,12 +111,23 @@ final class AgentSession: ObservableObject {
     let child = Process()
     child.executableURL = Bundle.main.bundleURL.deletingLastPathComponent()
       .appendingPathComponent("brain/bin/python")
-    child.arguments = ["-I", script.path, planner.rawValue + ":" + model]
+    child.arguments = ["-I", script.path, request.spec]
     child.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin"]
     let pipe = Pipe()
     child.standardOutput = pipe
     child.standardError = FileHandle.nullDevice
     child.standardInput = FileHandle.nullDevice
+    if request.hosted {
+      guard let key = try? request.provider.key(), (1...4096).contains(key.utf8.count) else {
+        status = "Save a personal " + request.provider.name + " key in provider settings."
+        return
+      }
+      let input = Pipe()
+      child.arguments?.append("--share-once")
+      child.standardInput = input
+      input.fileHandleForWriting.write(Data(key.utf8))
+      input.fileHandleForWriting.closeFile()
+    }
     child.terminationHandler = { [weak self] child in
       Task { @MainActor in
         guard let self, self.process === child else { return }
@@ -139,7 +140,8 @@ final class AgentSession: ObservableObject {
     }
     process = child
     active = true
-    status = "Starting local planner…"
+    status = "Starting planner…"
+    meter = request.receipt(nil)
     activity = []
     elapsed = nil
     activation = NSWorkspace.shared.notificationCenter.addObserver(
@@ -165,11 +167,12 @@ final class AgentSession: ObservableObject {
       guard address.wholeMatch(of: /[0-9]+\/[a-zA-Z0-9_-]+/) != nil,
         let url = URL(string: "ws://127.0.0.1:" + address), !app.isTerminated
       else { stop("Local planner unavailable."); return }
-      connect(url, mode: mode, instruction: first)
+      connect(url, request: request, instruction: first)
     }
   }
 
-  private func connect(_ url: URL, mode: InputMode, instruction: String) {
+  private func connect(_ url: URL, request: PlannerRequest, instruction: String) {
+    let mode = request.mode
     let overlay = OverlayController()
     self.overlay = overlay
     overlay.setVisibleToCapture(false)
@@ -197,6 +200,13 @@ final class AgentSession: ObservableObject {
         try? await Task.sleep(for: .seconds(120))
         if !Task.isCancelled { self?.stop("Session timed out.") }
       }
+      if mode == .background, next.lowercased().hasPrefix("type ") {
+        guard let field = AXNode.application(pid: app.processIdentifier).focused,
+          field.enabled, field.isText, !field.isSecure else {
+          stop("Focus an editable, non-password field before typing.")
+          return
+        }
+      }
       send(next)
     }
     session.events.disconnected = { [weak self, weak session] _ in
@@ -216,6 +226,7 @@ final class AgentSession: ObservableObject {
       guard let self, let session, client === session else { return }
       guard tasks.accept(task) else { return }
       if task.state == "done" {
+        meter = request.receipt(task.notes?.last)
         if remaining.isEmpty {
           stop(answer.isEmpty ? (mode == .dryRun ? "Simulation complete." : "Planner finished. Check the result.") : answer)
         } else {
@@ -246,7 +257,7 @@ final class AgentSession: ObservableObject {
     }
     session.events.error = { [weak self, weak session] error in
       guard let self, let session, client === session else { return }
-      stop(String(error.message.prefix(280)))
+      stop(request.hosted ? "Provider failed. Check your key and model ID." : String(error.message.prefix(280)))
     }
     session.start()
     overlay.model.onStop = { [weak self] in self?.stop() }

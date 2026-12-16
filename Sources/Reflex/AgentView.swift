@@ -7,8 +7,14 @@ struct AgentView: View {
   let close: () -> Void
   @State var prompt: String
   @State private var mode = InputMode.dryRun
-  @AppStorage("agentPlanner") private var planner = LocalPlanner.ollama
-  @AppStorage("agentLocalModel") private var model = CommandRouter.model
+  @AppStorage("agentPlanner") private var planner = Planner.ollama
+  @State private var model = ""
+  @State private var settings = false
+  @State private var pending: PlannerRequest?
+  private var plan: PlannerRequest {
+    PlannerRequest(provider: planner, model: model.trimmingCharacters(in: .whitespaces),
+                   instruction: request, mode: mode, bundle: agent.bundle)
+  }
   @State private var saved: [String] = []
   @FocusState private var focused: Bool
   private let mint = Color(red: 0.41, green: 0.95, blue: 0.81)
@@ -33,7 +39,9 @@ struct AgentView: View {
         Text("Guide me").tag(InputMode.guide)
         Text("Take action").tag(InputMode.background)
       }.pickerStyle(.segmented).labelsHidden().disabled(agent.active)
-      Text(mode == .background
+      Text(plan.navigation
+        ? (mode == .background ? "Reflex captures this app locally and runs the steps immediately." : "Reflex captures this app locally. No clicks or keystrokes will be sent.")
+        : mode == .background
         ? "Your model sees this app’s windows. Actions run immediately. Risky steps may ask first."
         : "Your model can see this app’s windows. Reflex won’t click or type.")
         .font(.callout).foregroundStyle(mode == .background ? Color.orange : Color.secondary)
@@ -76,28 +84,52 @@ struct AgentView: View {
           .disabled(agent.active || voice.active).help("Requests saved locally for this app")
       }.padding(10).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
       HStack {
-        Picker("Local server", selection: $planner) {
-          ForEach(LocalPlanner.allCases, id: \.self) { Text($0.name).tag($0) }
+        Picker("Provider", selection: $planner) {
+          ForEach(Planner.allCases, id: \.self) { provider in
+            Text(provider.name).tag(provider)
+            if provider == .vllm { Divider() }
+          }
         }.labelsHidden().fixedSize().disabled(agent.active)
-        TextField("Local model", text: $model).disabled(agent.active)
+        TextField("Model ID", text: $model).disabled(agent.active)
+        if planner.hosted {
+          Button { settings = true } label: { Image(systemName: "gearshape") }
+            .disabled(agent.active).help("Provider key and model rates")
+            .popover(isPresented: $settings) { PlannerSettings(plan: plan) }
+        }
         if agent.active {
           Button("Stop") { agent.stop() }.buttonStyle(.borderedProminent).tint(.red)
         } else {
           Button {
             voice.cancel()
-            agent.start(mode: mode, planner: planner, model: model.trimmingCharacters(in: .whitespaces), instruction: request)
+            if !plan.navigation { UserDefaults.standard.set(plan.model, forKey: planner.modelKey) }
+            if plan.hosted { pending = plan } else { agent.start(plan) }
           } label: {
-            Text(mode == .background ? "Share & run" : mode == .guide ? "Share & guide" : "Share & simulate")
+            Text(plan.hosted ? "Review sharing" : mode == .background ? "Run" : mode == .guide ? "Guide" : "Simulate")
               .fontWeight(.semibold).foregroundStyle(.black)
               .padding(.horizontal, 12).padding(.vertical, 7)
               .background(mode == .background ? Color.orange : mint, in: Capsule())
           }.buttonStyle(.plain)
-            .disabled(request.isEmpty || voice.active || model.isEmpty)
+            .disabled(request.isEmpty || voice.active || !plan.ready || pending != nil)
         }
+      }
+      if let approval = pending, approval == plan, !voice.active {
+        Text("Share this request, app screenshots and accessibility data with " + planner.name + "? Multiple calls may incur charges.")
+          .font(.callout).fixedSize(horizontal: false, vertical: true)
+        HStack {
+          Button("Cancel") { pending = nil }
+          Button("Share once") {
+            pending = nil
+            agent.start(plan, approved: approval)
+          }.buttonStyle(.borderedProminent)
+        }
+      } else {
+        Text(agent.active ? agent.meter : plan.navigation ? "Local shortcut · No model needed" :
+          plan.hosted ? "Cloud · Approval required for each request" : "Local server")
+          .font(.caption).foregroundStyle(mint)
       }
       Divider()
       ScrollView {
-        Text(voice.active ? voice.feedback : agent.status)
+        Text(voice.active ? voice.feedback : agent.status + (agent.active || agent.meter.isEmpty ? "" : "\n" + agent.meter))
           .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
       }
       HStack {
@@ -106,12 +138,67 @@ struct AgentView: View {
         if let ms = agent.elapsed { Text("First result · \(ms) ms").monospacedDigit() }
       }.font(.caption).foregroundStyle(mint)
     }
-    .padding(18).frame(width: 560, height: 320)
+    .padding(18).frame(width: 560, height: 370)
     .background(Color(red: 0.06, green: 0.1, blue: 0.14), in: RoundedRectangle(cornerRadius: 20))
     .environment(\.colorScheme, .dark)
+    .onChange(of: planner) { _, next in model = next.savedModel }
+    .onChange(of: voice.active) { _, _ in pending = nil }
+    .onChange(of: plan) { _, _ in pending = nil }
     .onAppear {
+      model = planner.savedModel
       saved = UserDefaults.standard.stringArray(forKey: key) ?? []
       focused = true
     }
+  }
+}
+
+private struct PlannerSettings: View {
+  let plan: PlannerRequest
+  @State private var secret = ""
+  @State private var input = ""
+  @State private var output = ""
+  @State private var status = ""
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(plan.provider.name).font(.headline)
+      SecureField("Personal API key", text: $secret)
+      HStack {
+        Button("Save to Keychain") {
+          do {
+            try plan.provider.save(secret.trimmingCharacters(in: .whitespacesAndNewlines))
+            secret = ""
+            status = "Saved on this Mac."
+          } catch { status = "Keychain unavailable." }
+        }.disabled(secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || secret.utf8.count > 4096)
+        Button("Remove key", role: .destructive) {
+          do {
+            try plan.provider.removeKey()
+            secret = ""
+            status = "Key removed."
+          } catch { status = "Couldn’t remove key." }
+        }
+      }
+      Divider()
+      Text(plan.model.isEmpty ? "Enter a model ID to set rates." : "USD per million tokens · " + plan.model)
+      HStack {
+        TextField("Input", text: $input)
+        TextField("Output", text: $output)
+        Button("Save rates") {
+          let rates = [input, output]
+          guard rates.allSatisfy({ $0.isEmpty }) || rates.allSatisfy({
+            guard let n = Double($0) else { return false }
+            return n.isFinite && n >= 0
+          }) else { status = "Enter two prices or clear both."; return }
+          UserDefaults.standard.set(rates, forKey: plan.rateKey)
+          status = input.isEmpty ? "Prices cleared." : "Prices saved."
+        }
+      }.disabled(plan.model.isEmpty)
+      Text(status.isEmpty ? "Estimates exclude caching discounts and extra fees." : status).font(.caption)
+    }.padding().frame(width: 340)
+      .onAppear {
+        input = plan.rates.first ?? ""
+        output = plan.rates.last ?? ""
+      }
   }
 }
