@@ -11,6 +11,8 @@ struct AgentView: View {
   @State private var model = ""
   @State private var settings = false
   @State private var pending: PlannerRequest?
+  @State private var useVision = false
+  private var control: ControlRequest? { useVision ? nil : ControlRequest(request) }
   private var plan: PlannerRequest {
     PlannerRequest(provider: planner, model: model.trimmingCharacters(in: .whitespaces),
                    instruction: request, mode: mode, bundle: agent.bundle)
@@ -28,7 +30,7 @@ struct AgentView: View {
           .frame(width: 26, height: 26)
         Text(agent.app.localizedName ?? agent.bundle).font(.headline).lineLimit(1)
         Spacer()
-        Label(agent.active ? "Sharing app" : "Capture off",
+        Label(agent.local ? "On device" : agent.active ? "Sharing app" : "Capture off",
           systemImage: agent.active ? "record.circle.fill" : "lock")
           .foregroundStyle(agent.active ? Color.orange : mint)
         Button(action: close) { Image(systemName: "xmark") }
@@ -39,7 +41,9 @@ struct AgentView: View {
         Text("Guide me").tag(InputMode.guide)
         Text("Take action").tag(InputMode.background)
       }.pickerStyle(.segmented).labelsHidden().disabled(agent.active)
-      Text(plan.navigation
+      Text(control != nil
+        ? "Find a named button or link locally. Take action requires confirmation."
+        : plan.navigation
         ? (mode == .background ? "Reflex captures this app locally and runs the steps immediately." : "Reflex captures this app locally. No clicks or keystrokes will be sent.")
         : mode == .background
         ? "Your model sees this app’s windows. Actions run immediately. Risky steps may ask first."
@@ -84,32 +88,44 @@ struct AgentView: View {
           .disabled(agent.active || voice.active).help("Requests saved locally for this app")
       }.padding(10).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
       HStack {
-        Picker("Provider", selection: $planner) {
-          ForEach(Planner.allCases, id: \.self) { provider in
-            Text(provider.name).tag(provider)
-            if provider == .vllm { Divider() }
+        if control != nil {
+          Label("Local controls", systemImage: "scope")
+          Spacer()
+          if !agent.active {
+            Button("Use vision") { useVision = true }
           }
-        }.labelsHidden().fixedSize().disabled(agent.active)
-        TextField("Model ID", text: $model).disabled(agent.active)
-        if planner.hosted {
-          Button { settings = true } label: { Image(systemName: "gearshape") }
-            .disabled(agent.active).help("Provider key and model rates")
-            .popover(isPresented: $settings) { PlannerSettings(plan: plan) }
+        } else {
+          Picker("Provider", selection: $planner) {
+            ForEach(Planner.allCases, id: \.self) { provider in
+              Text(provider.name).tag(provider)
+              if provider == .vllm { Divider() }
+            }
+          }.labelsHidden().fixedSize().disabled(agent.active)
+          TextField("Model ID", text: $model).disabled(agent.active)
+          if planner.hosted {
+            Button { settings = true } label: { Image(systemName: "gearshape") }
+              .disabled(agent.active).help("Provider key and model rates")
+              .popover(isPresented: $settings) { PlannerSettings(plan: plan) }
+          }
         }
         if agent.active {
+          if agent.confirmation != nil {
+            Button("Confirm press") { agent.confirmControl() }.buttonStyle(.borderedProminent)
+          }
           Button("Stop") { agent.stop() }.buttonStyle(.borderedProminent).tint(.red)
         } else {
           Button {
             voice.cancel()
+            if let control { agent.preview(control, mode: mode); return }
             if !plan.navigation { UserDefaults.standard.set(plan.model, forKey: planner.modelKey) }
             if plan.hosted { pending = plan } else { agent.start(plan) }
           } label: {
-            Text(plan.hosted ? "Review sharing" : mode == .background ? "Run" : mode == .guide ? "Guide" : "Simulate")
+            Text(control != nil ? "Preview" : plan.hosted ? "Review sharing" : mode == .background ? "Run" : mode == .guide ? "Guide" : "Simulate")
               .fontWeight(.semibold).foregroundStyle(.black)
               .padding(.horizontal, 12).padding(.vertical, 7)
               .background(mode == .background ? Color.orange : mint, in: Capsule())
           }.buttonStyle(.plain)
-            .disabled(request.isEmpty || voice.active || !plan.ready || pending != nil)
+            .disabled(request.isEmpty || voice.active || (control == nil && !plan.ready) || pending != nil)
         }
       }
       if let approval = pending, approval == plan, !voice.active {
@@ -123,7 +139,7 @@ struct AgentView: View {
           }.buttonStyle(.borderedProminent)
         }
       } else {
-        Text(agent.active ? agent.meter : plan.navigation ? "Local shortcut · No model needed" :
+        Text(agent.active ? agent.meter : control != nil ? "Accessibility · No screenshots or model calls" : plan.navigation ? "Local shortcut · No model needed" :
           plan.hosted ? "Cloud · Approval required for each request" : "Local server")
           .font(.caption).foregroundStyle(mint)
       }
@@ -141,6 +157,7 @@ struct AgentView: View {
     .padding(18).frame(width: 560, height: 370)
     .background(Color(red: 0.06, green: 0.1, blue: 0.14), in: RoundedRectangle(cornerRadius: 20))
     .environment(\.colorScheme, .dark)
+    .onChange(of: request) { _, _ in useVision = false }
     .onChange(of: planner) { _, next in model = next.savedModel }
     .onChange(of: voice.active) { _, _ in pending = nil }
     .onChange(of: plan) { _, _ in pending = nil }

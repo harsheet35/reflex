@@ -71,6 +71,8 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
     }
     reset()
     let session = AgentSession(app: source, bundle: bundle)
+    session.showControl = { [weak self] rect, name in self?.highlight(rect, name: name) }
+    session.hideControl = { [weak self] in self?.clearHint() }
     agent = session
     let view = AgentView(agent: session, voice: voice, close: { [weak self] in self?.close() },
       prompt: prompt)

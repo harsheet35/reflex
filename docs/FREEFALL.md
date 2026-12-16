@@ -6,14 +6,20 @@ Open **…** in the command bar over another app and choose **Agent**. You can a
 
 ### What Share allows
 
-* All modes use Screen Recording to capture the selected app's windows. Multiple windows can be visible. The planner can receive app pixels, Accessibility information and the task. Avoid sensitive windows. Use a trusted local model server. A server can log or forward its inputs.
+* The local control route uses Accessibility alone. All vision modes use Screen Recording to capture the selected app's windows. Multiple windows can be visible. The planner can receive app pixels, Accessibility information and the task. Avoid sensitive windows. Use a trusted local model server. A server can log or forward its inputs.
 * Studio runs a short-lived Freefall planner on a random loopback port. One session can connect using a random URL. The planner uses a local decider. Ollama, LM Studio and vLLM use ports 11434, 1234 and 8000 respectively. The local route receives no API key. The separate MCP integration below has different permissions.
 * Simulate records input plans. Guide shows targets. Take action allows real app input, including clicks, typing, scrolling and shortcuts. It requires Accessibility and a working takeover monitor. Freefall may ask for confirmation on risky actions. A normal step can run immediately. Actions inside an app can affect other systems.
 * Stop, closing the panel, task completion or switching apps ends the session. Escape works while the panel has focus. Global Escape depends on macOS event permissions. Stopping cannot reverse an action already sent. First result measures dispatch to the first executor response, excluding startup. A planner completion does not verify the resulting app state.
 
+### Local control matching
+
+Reflex first tries a local preview for commands such as “Click Search button”, “Press Save” and “Open the second report result”. The last example matches “second report result” or “report result 2” by name. It does not count rows. An adjacent field qualifier requires a matching non-password field on the same line. Duplicate targets, incomplete searches and missing labels stop the request. **Use vision** explicitly switches to the model route.
+
+Each local press requires confirmation within 20 seconds. Reflex repeats the lookup, checks window, element identity, role, labels, identifier, position and enabled state, then sends one Accessibility press. A successful press only confirms macOS accepted the action. The app may change between validation and dispatch. The live test separately reads the fixture’s resulting state.
+
 ### Providers and costs
 
-Exact tab, scroll and zoom commands run locally, including sequences of up to six steps. Other requests use the selected planner. Reflex never escalates a local failure to a hosted provider. Choose a vision-capable model ID. A provider may also offer text-only models that reject images.
+Exact tab, scroll and zoom commands run locally, including sequences of up to six steps. Requests outside local navigation and control matching use the selected planner. Reflex never escalates a local failure to a hosted provider. Choose a vision-capable model ID. A provider may also offer text-only models that reject images.
 
 Studio stores each hosted key separately in macOS Keychain. After **Share once**, it passes only that provider’s key through a private stdin pipe. Approval applies to one app, instruction, model, provider and mode. Editing the request cancels pending approval. A single run may send several frames. Simulate and Guide also require approval for hosted planning. **Stop** cannot recall data already sent.
 
@@ -76,6 +82,27 @@ The same wrapper exposes upstream `run`, `serve`, `bench`, `models` and `replay`
 This invokes Freefall's instant parser on a synthetic 1440 × 900 display. No screen capture, model or input injection occurs. The parser returns a literal open command for “open selected files”. Reflex instead enumerates the actual Finder selection for review. Freefall generates scroll, tab and zoom commands that Reflex does not execute natively. This checks parsing only. It says nothing about the full Freefall planner's success rate.
 
 Local MCP discovery and the Reflex review request were tested separately. Live MCP actions, continuous audio, hosted screen streaming, arbitrary cross-app planning and comparative end-to-end performance remain unverified.
+
+## Live Mac comparison
+
+With the Studio environment installed, start a trusted local Ollama server with `abliterant/qwen3.5-rana:9b` available. Grant the test host Accessibility and Screen Recording access. Run the following from the repository root.
+
+```sh
+.build/brain/bin/python -I scripts/compare_live.py
+```
+
+The script builds Freefall’s sample app as a nonactivating accessory window. Each prompt goes to the pinned Freefall client in app-only dry-run mode with live pixels, Accessibility tables, a local decider and calibrated coordinates. The test checks the first press against the expected element ID or the first click against the live control bounds. It then invokes Reflex’s local matcher and press function on that window and reads back the resulting text. The fixture closes after the test. Only the fixture receives presses.
+
+On 2026-12-16, the paired run on macOS with Freefall 7709dd5 produced these timings in milliseconds. These are the final run after allowing time for Freefall to publish its task receipts.
+
+| Prompt | Reflex lookup | Reflex through readback | Freefall first command | Freefall target |
+| --- | ---: | ---: | ---: | --- |
+| Click the Search button next to the invoice field | 13.6 | 117.0 | 7642 | Search |
+| Click the second invoice result | 19.8 | 62.9 | 6526 | Second result |
+| Select the first invoice result | 70.1 | 154.5 | 6821 | First result |
+| Open the third invoice result | 53.3 | 116.7 | 53 | Tried to open “third invoice result” as an app or path |
+
+The test excludes setup, user confirmation and panel rendering. Reflex timings cover request parsing and Accessibility lookup. Readback times also include revalidation, a real press and polling for the expected label. Freefall timings cover text submission through its first simulated command or error. These measurements describe four commands on one UI with known labels. They do not measure general visual reasoning, full desktop task completion or the speed of either packaged interface.
 
 ## Local grounding pilot
 

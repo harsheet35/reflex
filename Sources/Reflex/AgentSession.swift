@@ -75,6 +75,84 @@ final class AgentSession: ObservableObject {
 
   @Published private(set) var meter = ""
 
+  private func watchTarget() {
+    activation = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] notice in
+      let pid = (notice.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+      MainActor.assumeIsolated {
+        guard let self, self.active, pid != self.app.processIdentifier else { return }
+        self.stop("App changed. Remaining actions canceled.")
+      }
+    }
+    escape = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      if event.keyCode == 53 { self?.stop() }
+    }
+  }
+
+  var showControl: ((CGRect, String) -> Void)?
+  var hideControl: (() -> Void)?
+  @Published private(set) var local = false
+  @Published private(set) var confirmation: String?
+  private var lookup: Task<Void, Never>?
+  private var pendingControl: (ControlLocator, ControlRequest)?
+
+  func preview(_ request: ControlRequest, mode: InputMode) {
+    guard !active, mode != .drive, app.isActive, !app.isTerminated else {
+      status = "Reopen Reflex over the target app."
+      return
+    }
+    let locator = ControlLocator(pid: app.processIdentifier)
+    active = true
+    local = true
+    watchTarget()
+    activity = []
+    elapsed = nil
+    meter = "Accessibility · No model calls"
+    status = "Finding control…"
+    let start = ContinuousClock.now
+    lookup = Task { [weak self] in
+      do {
+        let (name, rect) = try await locator.previewControl(request)
+        guard let self, !Task.isCancelled else { return }
+        guard app.isActive else { stop("App changed."); return }
+        let d = start.duration(to: .now).components
+        elapsed = Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000)
+        if mode == .dryRun { stop("Would press “" + name + "”."); return }
+        showControl?(rect, name)
+        if mode == .background {
+          pendingControl = (locator, request)
+          confirmation = name
+          status = "Review “" + name + "” before pressing."
+        } else { status = "Showing “" + name + "”. Click it yourself." }
+      } catch {
+        if !Task.isCancelled { self?.stop(error.localizedDescription) }
+      }
+    }
+    timeout = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(20))
+      if !Task.isCancelled { self?.stop("Preview expired. Try again.") }
+    }
+  }
+
+  func confirmControl() {
+    guard let (locator, request) = pendingControl, app.isActive, !app.isTerminated else {
+      stop("Target changed. Try again.")
+      return
+    }
+    pendingControl = nil
+    confirmation = nil
+    status = "Rechecking target…"
+    lookup = Task { [weak self] in
+      do {
+        try await locator.pressControl(request)
+        if !Task.isCancelled { self?.stop("Press sent. Check the result in the app.") }
+      } catch {
+        if !Task.isCancelled { self?.stop(error.localizedDescription) }
+      }
+    }
+  }
+
   func start(_ request: PlannerRequest, approved: PlannerRequest? = nil) {
     let mode = request.mode
     let instruction = request.instruction
@@ -144,18 +222,7 @@ final class AgentSession: ObservableObject {
     meter = request.receipt(nil)
     activity = []
     elapsed = nil
-    activation = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-    ) { [weak self] notice in
-      let pid = (notice.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
-      MainActor.assumeIsolated {
-        guard let self, self.process === child, pid != self.app.processIdentifier else { return }
-        self.stop("App changed. Remaining actions canceled.")
-      }
-    }
-    escape = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      if event.keyCode == 53 { self?.stop() }
-    }
+    watchTarget()
     timeout = Task { [weak self] in
       try? await Task.sleep(for: .seconds(15))
       if !Task.isCancelled { self?.stop("No frame. Check Screen Recording access and app visibility.") }
@@ -271,6 +338,12 @@ final class AgentSession: ObservableObject {
   }
 
   func stop(_ message: String = "Stopped. Check the app for actions already sent.") {
+    lookup?.cancel()
+    lookup = nil
+    if local { hideControl?() }
+    local = false
+    confirmation = nil
+    pendingControl = nil
     timeout?.cancel()
     if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
     activation = nil

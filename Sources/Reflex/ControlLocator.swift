@@ -5,9 +5,10 @@ import ApplicationServices
 import Foundation
 
 enum ControlError: LocalizedError {
-  case permission, noWindow, ambiguous, notFound, incomplete, changed
+  case permission, noWindow, ambiguous, notFound, incomplete, changed, unknownPress
   var errorDescription: String? {
     switch self {
+    case .unknownPress: "Press outcome unknown. Check the app before retrying."
     case .permission: "Allow Accessibility to locate controls."
     case .noWindow: "This app has no focused window."
     case .ambiguous: "Several controls share that name. Nothing highlighted."
@@ -24,6 +25,7 @@ actor ControlLocator {
   private var prepared: (change: ViewChange, window: AXUIElement, button: AXUIElement, snapshot: ElementSnapshot)?
   private var verified: (change: ViewChange, window: AXUIElement)?
   private var documentWindow: AXUIElement?
+  private var controlApproval: (ControlRequest, ElementSnapshot)?
   private var listedWindow: AXUIElement?
   private var listed: [String: AXUIElement] = [:]
   private var target: (window: AXUIElement, element: AXUIElement, name: String, frame: CGRect)?
@@ -302,5 +304,86 @@ extension ControlLocator {
       try selectedFiles(documentWindow) == proposals.map(\.file),
       CFEqual(try focusedWindow(), documentWindow), value(app, "AXFrontmost") as? Bool == true
     else { throw ControlError.changed }
+  }
+}
+
+struct ControlRequest: Equatable, Sendable {
+  let labels: Set<String>
+  let role: String?
+  let field: String?
+
+  init?(_ text: String) {
+    let words = text.lowercased().split(separator: " ").map(String.init)
+    guard words.count >= 2, ["click", "press", "select", "open"].contains(words[0]) else { return nil }
+    var parts = Array(words.dropFirst())
+    if parts.first == "the" { parts.removeFirst() }
+    if let i = parts.firstIndex(of: "next"), i > 1, parts[i - 1] == "button",
+       parts[i...].starts(with: ["next", "to", "the"]), parts.last == "field", i + 4 < parts.count {
+      field = parts[(i + 3)...].dropLast().joined(separator: " ")
+      parts = Array(parts.prefix(i))
+    } else { field = nil }
+    let roles = ["button": "AXButton", "link": "AXLink"]
+    role = parts.last.flatMap { roles[$0] }
+    if role != nil { parts.removeLast() }
+    guard !parts.isEmpty, words[0] != "open" || role != nil || parts.last == "result" else { return nil }
+    var names = Set([parts.joined(separator: " ")])
+    let ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
+    if parts.count > 1, let index = ordinals.firstIndex(of: parts[0]) {
+      names.insert(parts.dropFirst().joined(separator: " ") + " " + String(index + 1))
+    }
+    labels = names
+  }
+}
+
+extension ControlLocator {
+  func previewControl(_ request: ControlRequest) throws -> (String, CGRect) {
+    controlApproval = nil
+    target = nil
+    let window = try focusedWindow()
+    var fields: [CGRect] = []
+    try walk(window) { element in
+      let node = AXNode(element)
+      let role = node.role
+      if let field = request.field, role == "AXTextField", !node.isSecure,
+        [node.title, node.label, node.value ?? ""].contains(where: { $0.lowercased() == field }),
+        let rect = frame(element), visible(element, at: rect) {
+        fields.append(rect)
+      }
+      guard ["AXButton", "AXLink"].contains(role), request.role == nil || role == request.role,
+        let label = [node.title, node.label].first(where: { request.labels.contains($0.lowercased()) }),
+        let rect = frame(element), visible(element, at: rect) else { return }
+      guard target == nil else { throw ControlError.ambiguous }
+      target = (window, element, label, rect)
+    }
+    guard let target else { throw ControlError.notFound }
+    guard CFEqual(try focusedWindow(), window),
+      value(target.element, "AXEnabled") as? Bool == true else { throw ControlError.changed }
+    if request.field != nil {
+      guard fields.count == 1, let field = fields.first,
+        abs(field.midY - target.frame.midY) < min(field.height, target.frame.height) / 2,
+        min(abs(field.maxX - target.frame.minX), abs(target.frame.maxX - field.minX)) <= 24
+      else { throw ControlError.notFound }
+    }
+    guard let snapshot = ElementReader.snapshot(AXNode(target.element)), snapshot.enabled
+    else { throw ControlError.changed }
+    controlApproval = (request, snapshot)
+    return (target.name, target.frame)
+  }
+
+  func pressControl(_ request: ControlRequest) throws {
+    defer {
+      target = nil
+      controlApproval = nil
+    }
+    guard let prior = target, let approval = controlApproval, approval.0 == request
+    else { throw ControlError.changed }
+    _ = try previewControl(request)
+    guard approval.1 == controlApproval?.1 else { throw ControlError.changed }
+    guard let target, CFEqual(prior.window, target.window), CFEqual(prior.element, target.element),
+      prior.name == target.name, prior.frame == target.frame,
+      visible(target.element, at: target.frame) else { throw ControlError.changed }
+    try Task.checkCancellation()
+    guard AXUIElementPerformAction(target.element, kAXPressAction as CFString) == .success
+    else { throw ControlError.unknownPress }
   }
 }

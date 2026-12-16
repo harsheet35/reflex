@@ -17,6 +17,8 @@ git submodule update --init ThirdParty/Freefall
 
 Close other Reflex builds first so the shortcut is available. In a disposable app window, press **⌃⌥⌘J**, type **Agent zoom in** and press Return. This shortcut needs no key or running model. **Simulate** starts app capture and previews commands without posting clicks or keys. **Guide me** shows targets. **Take action** allows immediate input in the app, with Freefall's risk checks. Use **Stop** to end capture and cancel pending work.
 
+Try **Agent click Search button** over a window with a Search button. Reflex can locate named buttons and links through Accessibility without starting a model or capturing pixels. **Preview** shows what would happen in Simulate. **Guide me** highlights the target. In **Take action**, check the highlighted control and choose **Confirm press**. If the label is missing, use **Use vision** to switch explicitly.
+
 For visual requests, enter a vision model ID from your chosen provider. Start the server for a local model. For a hosted model, open the gear, save a personal key to Keychain and optionally set input and output prices. **Review sharing** shows what will leave your Mac. **Share once** approves one request, which can include several screenshots and model calls. Even simulation can send data and incur charges.
 
 Try **Steps: next tab; zoom in; scroll down** from the bookmark menu. Reflex checks the focused window between steps. Save a request to reuse it in that app. Reopening a saved request starts in Simulate.
