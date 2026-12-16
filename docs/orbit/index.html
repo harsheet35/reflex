@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbit sprint tracker</title>
+<style>
+body{margin:0;color:#ecf6f8;background:#0b1d26;font:17px system-ui}main{max-width:980px;margin:36px auto;padding:0 5%}header{display:flex;align-items:center;justify-content:space-between;color:#96ffe2;font-weight:600}small{letter-spacing:.12em;font:14px monospace}h1{letter-spacing:-.05em;font-size:42px;margin:38px 0 25px}button{cursor:pointer;margin:0 10px 7px 0;background:#12303c;color:#cff3ea;border:1px solid #487278;padding:12px 22px;border-radius:35px;font:600 16px system-ui}button[aria-pressed=true]{background:#80f7d7;color:#082721}h2{font-size:17px;margin:24px 0 14px;color:#a4c0cb}article{border-top:1px solid #385360;padding:17px 0;display:grid;grid-template-columns:78px 1fr 130px 106px;align-items:center}b{font-weight:540}i{font:14px monospace;color:#96bac9}span{font-size:15px;color:#91c8d6}strong{font:550 14px system-ui;color:#8dfadb}strong.open{color:#ffba87}@media(max-width:700px){article{grid-template-columns:55px 1fr 74px;gap:8px}span{display:none}header{flex-wrap:wrap}button{padding:10px 12px;margin-right:3px}b{font-size:14px}h1{font-size:34px}}</style>
+<main><header>◉　Orbit　/　Studio<small>SPRINT 08　 ·　 SAMPLE DATA</small></header><h1>Launch issues</h1>
+<button>Mobile</button><button>Checkout</button><button>Blockers</button><h2 aria-live="polite"></h2><section></section></main>
+<script>
+const rows=['Missing address hint','Retry charges twice','Misaligned total','Avatar padding','Promo resets basket','Stale session token','Receipt line wraps','Card input jumps','Country selector delay','Order status tooltip','Help link','Loading skeleton','Payment sheet hangs','Return link','Favorites count','Sign-in loop','Empty cart label','Currency format'].map((title,i)=>({title,mobile:i%3!==0,checkout:i%4!==3&&i%4!==2,blocker:[1,5,7,12,15].includes(i),i}))
+const btn=[...document.querySelectorAll('button')]
+function render(){
+let shown=rows.filter(r=>btn.every((b,i)=>b.ariaPressed!=='true'||r[['mobile','checkout','blocker'][i]]))
+document.querySelector('h2').textContent=shown.length+' of 18 issues'
+document.querySelector('section').innerHTML=shown.map(r=>'<article><i>OR-'+(183+r.i)+'</i><b>'+r.title+'</b><span>'+(r.mobile?'Mobile':'Web')+'</span><strong class="'+(r.blocker?'open':'')+'">'+(r.blocker?'Blocker':'Normal')+'</strong></article>').join('')
+}
+btn.forEach(b=>{b.ariaPressed='false';b.onclick=()=>{b.ariaPressed=b.ariaPressed!=='true';render()}});render()
+</script>

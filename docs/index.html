@@ -14,45 +14,46 @@
 </head>
 <body>
 <header><a class="brand" href="#top"><img src="images/reflex.png" alt="" width="52" height="52">Reflex</a>
-<nav aria-label="Main"><a href="#film">Film</a><a href="#lab">Benchmarks</a><a href="https://github.com/harsheet35/reflex">GitHub ↗</a></nav><a class="pill" href="#install">Get Reflex ↓</a></header>
+<nav aria-label="Main"><a href="#film">Film</a><a href="#lab">Workflow</a><a href="https://github.com/harsheet35/reflex">GitHub ↗</a></nav><a class="pill" href="#install">Get Reflex ↓</a></header>
 <main id="top">
 <section class="hero">
 <div class="intro">
 <p class="eyebrow"><i></i> Open source for macOS</p>
-<h1>Change<br>your <em>mind.</em></h1>
-<p>Meet Reflex, a Mac assistant you can steer. Highlight app controls, open selected files or preview a move before you commit.</p>
+<h1>Four apps.<br>Your <em>call.</em></h1>
+<p>Should we ship today? Use Reflex to filter launch issues, open the right files and record your decision across Mac apps.</p>
 <div class="actions"><a class="pill" href="#install">Download for Mac ↓</a><a id="play" href="#film"><span aria-hidden="true">▶</span> Watch 34s</a></div>
 <small>Apple Silicon · macOS 14+ · Free under MIT</small>
 </div>
 <div class="stage">
 <svg viewBox="0 0 740 760" preserveAspectRatio="none" aria-hidden="true"><g id="wave"></g></svg>
 <div class="demo">
-<div class="demohead"><span>Try the demo</span><span id="count">01 / 05</span></div>
-<a href="media/board1.png" id="zoom" target="_blank" aria-label="Open the selected Mac capture full size in a new tab"><img id="board" width="1920" height="1580" src="media/board1.png" alt="Reflex previews moving ticket 42 to Review."></a>
-<div class="controls"><div aria-live="polite" aria-atomic="true"><strong id="state">Move #42 to Review?</strong><small id="note">Preview only. No changes yet.</small></div><button id="step">Change to Done</button></div>
+<div class="demohead"><span>Launch review · Replay</span><span id="count">01 / 10</span></div>
+<a href="media/zen0.png" id="zoom" target="_blank" aria-label="Open the selected Mac capture full size in a new tab"><img id="board" width="2480" height="1650" src="media/zen0.png" alt="Zen shows 18 issues in the sample Orbit launch tracker."></a>
+<div class="controls"><div aria-live="polite" aria-atomic="true"><strong id="state">18 issues in Zen</strong><small id="note">Filter the sample tracker.</small></div><button id="back" aria-label="Previous step" disabled>‹</button><button id="step">Mobile only</button></div>
 </div>
 </div>
 </section>
 <section class="dark" id="film">
 <div class="wrap">
 <div class="caption"><p class="eyebrow">Reflex in 34 seconds</p><span>01 / 03</span></div>
-<h2>From “actually…” <em>to done.</em></h2>
+<h2>Can we ship <em>today?</em></h2>
 <video controls playsinline preload="none" poster="media/poster.jpg" aria-label="Reflex Studio product film" aria-describedby="transcript"><source src="media/film.mp4" type="video/mp4"><a href="media/film.mp4">Download the film</a></video>
-<details id="transcript"><summary>Film transcript and recording notes</summary><p>Music only. Edited Mac captures show a local sample ticket moving from Inbox to Review in preview. The user switches to Done before confirming, verifies the change and undoes it. A separate native test app shows invoice search and selection. A timed replay of Calculator shows the first proposed location for Multiply at 2.076 seconds for Reflex and 5.834 for Freefall. The final table reports the twelve trials below. No input was sent in the vision test.</p></details>
-<div class="features"><div><h3>Point it out</h3><p>Press ⌃⌥⌘J over Calculator. Type “Locate 7”, press Return and choose Highlight. Apple Vision reads one window locally.</p></div><div><h3>Guide by voice</h3><p>On macOS 26+, open Agent and turn on Live voice. Say “Locate Search”. The one-minute guide listens on device. Say “Stop” to end it.</p></div><div><h3>Bring a model</h3><p>Run a local model or review what a hosted provider will receive. Even a simulation can send screen data and incur charges.</p></div></div>
+<details id="transcript"><summary>Film transcript and recording notes</summary><p>Music only. Edited test captures with sample data and scripted approvals. In Zen, Reflex presses Mobile, Checkout and Blockers on a local tracker. Two of 18 issues remain. A separate Finder selection changes, so Reflex cancels its three-file preview. It verifies the revised PDF in Preview and the decision log in TextEdit in 1.071 seconds on this run. The user supplies the decision to hold rollout. Reflex inserts it in TextEdit and checks the text. Each command is separate. The person makes the decision.</p></details>
+<div class="features"><div><h3>Point it out</h3><p>Press ⌃⌥⌘J, type “Locate Checkout” and choose Highlight. Apple Vision looks for one matching line in a single window.</p></div><div><h3>Guide by voice</h3><p>On macOS 26+, open Agent and turn on Live voice. Say “Locate Search”. The one-minute guide listens on device. Say “Stop” to end it.</p></div><div><h3>Bring a model</h3><p>Run a local model or review what a hosted provider will receive. Even a simulation can send screen data and incur charges.</p></div></div>
 </div>
 </section>
 <section id="lab" class="wrap">
-<div class="caption"><p class="eyebrow">The targeting test</p><span>02 / 03</span></div>
-<h2>Same model. <em>Same screens.</em></h2>
-<p>We asked Reflex and Freefall to point at controls in Calculator and TextEdit using the same local Rana 9B model. Reflex used a shorter prompt and smaller images for these previews.</p>
-<div class="tabs" role="group" aria-label="Filter benchmark"><button aria-pressed="true">Both apps</button><button aria-pressed="false">Calculator</button><button aria-pressed="false">TextEdit</button></div>
-<div id="results" aria-live="polite" aria-atomic="true">
-<div class="result"><strong>Reflex</strong><div><i style="width:22.45%"></i></div><b>2.47 s</b><span>11/12 hits</span></div>
-<div class="result"><strong>Freefall</strong><div><i style="width:72.45%"></i></div><b>7.97 s</b><span>8/12 hits</span></div>
+<div class="caption"><p class="eyebrow">Run it yourself</p><span>02 / 03</span></div>
+<h2>Bring the <em>brief.</em></h2>
+<p>Recreate the review on your Mac with sample files. The film combines separate commands, with a person choosing the next step. These steps use local controls and require Accessibility.</p>
+<div class="walk">
+<article><h3>01　Zen</h3><div><p>Open the <a target="_blank" rel="noopener" href="orbit/">sample issue tracker</a> in Zen. Press ⌃⌥⌘J, choose Agent and enter this sequence. Choose Take action, then Preview. Check the three controls before you confirm.</p><code>Steps: click Mobile; click Checkout; click Blockers</code></div></article>
+<article><h3>02　Finder</h3><div><p><a href="orbit/Orbit-review.zip" download>Download the sample folder</a> and unzip it. In Finder icon view, select all three files and run <b>Open selected files</b>. Remove Old estimate.txt from the selection. The first preview expires.</p></div></article>
+<article><h3>03　Preview</h3><div><p>Run the command again for the two remaining files. Approve the PDF in Preview and the log in TextEdit. Reflex checks each destination against the file you selected.</p></div></article>
+<article><h3>04　TextEdit</h3><div><p>Place the cursor at the end of the log. Use the command bar to preview your own decision, then confirm the insertion. Save the document yourself.</p><code>Type Hold rollout until both checkout blockers are fixed.</code></div></article>
 </div>
-<p class="fine">Median time to first proposal, including misses. One run per prompt, six used for tuning. Both missed center alignment. Capture, approval and execution excluded. This pilot measures target selection only.</p>
-<a class="link" href="https://github.com/harsheet35/reflex/blob/main/docs/CAPABILITIES.md">Inspect all 12 trials and limitations ↗</a>
+<details><summary>How does this compare with OpenAI Skydive?</summary><p><a href="https://openai.com/index/meet-skydive/">Skydive</a> offers continuous voice and screen interaction. Reflex gives you an open-source Mac app, local commands with explicit previews and your choice of model. We haven’t run a matched Skydive benchmark.</p></details>
+<a class="link" href="https://github.com/harsheet35/reflex/blob/main/docs/CAPABILITIES.md">See the engineering tests and limits ↗</a>
 </section>
 <section id="install" class="wrap">
 <div class="caption"><p class="eyebrow">Install the preview</p><span>03 / 03</span></div>
@@ -61,5 +62,5 @@
 <div><p>Open the disk image and drag Reflex Studio into Applications. Choose <b>Preview a move</b> for a sample task with no account, keys or permissions.</p><p>This preview is ad hoc signed and lacks Apple notarization. macOS may block it. Check the <a href="https://github.com/harsheet35/reflex/releases/tag/v0.3.0">checksum and installation notes</a> before opening.</p></div></div>
 </section>
 </main>
-<footer><a class="brand" href="#top"><img src="images/reflex.png" alt="" width="44" height="44">Reflex</a><a href="https://github.com/harsheet35/reflex/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/harsheet35/reflex">Source</a><a href="https://github.com/walidboulanouar/freefall">Built with Freefall ↗</a></footer>
+<footer><a class="brand" href="#top"><img src="images/reflex.png" alt="" width="44" height="44">Reflex</a><a href="https://github.com/harsheet35/reflex/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/harsheet35/reflex">Source</a><a href="https://github.com/harsheet35/reflex#credits-and-license">Credits ↗</a></footer>
 </body></html>

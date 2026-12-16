@@ -8,7 +8,7 @@ a{text-underline-offset:4px}
 a:focus-visible,button:focus-visible,summary:focus-visible,video:focus-visible{outline:3px solid #2587ef;outline-offset:5px}
 button,.pill{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:100px;background:var(--ink);color:white;text-decoration:none;font-size:.95rem;font-weight:750;padding:0 23px;min-height:48px}
 header,footer,.hero,.wrap{width:min(91%,1360px);margin:auto}
-header,footer,nav,.brand,.actions,.caption,.controls,.demohead,.tabs{display:flex;align-items:center;gap:2rem}
+header,footer,nav,.brand,.actions,.caption,.controls,.demohead{display:flex;align-items:center;gap:2rem}
 header,footer{min-height:96px;font-weight:700}
 header a,footer a,.actions a{text-decoration:none}
 .brand{gap:6px;font-size:1.6rem;letter-spacing:-.06em;font-weight:800;margin-right:auto;margin-left:-5px}
@@ -18,7 +18,7 @@ header .pill{min-height:43px}
 .intro{padding:32px 3vw 32px 1vw}
 .eyebrow,.demohead,.caption span{font:600 .76rem/1.5 ui-monospace,Menlo,monospace;letter-spacing:.09em;text-transform:uppercase}
 .eyebrow i{display:inline-block;width:9px;height:9px;background:var(--green);border-radius:50%;margin-right:7px}
-h1,h2{font-weight:750;font-size:clamp(4rem,7.25vw,7rem);line-height:.99;letter-spacing:-.073em;margin:34px 0 25px}
+h1,h2{font-weight:750;font-size:clamp(4rem,7.25vw,7rem);line-height:.99;letter-spacing:-.066em;word-spacing:.055em;margin:34px 0 25px}
 em{font:italic 425 1.11em/.9 News,Georgia,serif;letter-spacing:-.058em;margin-left:.058em;color:var(--green)}
 .intro>p:not(.eyebrow),.wrap>p{font-size:clamp(1.12rem,1.47vw,1.35rem);max-width:38ch;color:#365351;letter-spacing:-.024em}
 .actions{margin:36px 0 17px;gap:24px;flex-wrap:wrap;font-weight:750}
@@ -44,16 +44,17 @@ details,.features p{color:#bfd2d0}
 .features,.install{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-top:62px}
 h3{font-size:1.6rem;letter-spacing:-.05em;margin-bottom:.6rem}
 .wrap>p{max-width:70ch}
-.tabs{gap:5px;margin:38px 0 30px;flex-wrap:wrap}
-.tabs button{background:transparent;color:var(--ink);padding:0 18px;min-height:44px}
-.tabs [aria-pressed=true]{background:var(--ink);color:white}
-.result{display:grid;grid-template-columns:125px 1fr 130px 100px;align-items:center;gap:25px;border-top:1px solid #c6d4ce;padding:22px 0;font-size:1.32rem;letter-spacing:-.04em}
-.result div,.result i{background:#e1e8e2;height:18px;border-radius:12px}
-.result i{display:block;background:var(--green);transition:width .36s}
-.result+.result i{background:#637776}
-.result span,.result b{text-align:right;font-variant-numeric:tabular-nums}
-.result span{font-size:1rem}
-p.fine{font-size:1rem;margin:28px 0 14px;max-width:82ch}
+#zoom{display:flex;align-items:center;aspect-ratio:1.42}
+#board{max-height:100%;object-fit:contain}
+.controls>div{flex:1}
+#back{font-size:26px;padding:0;background:#183f40;color:white;min-width:44px;min-height:44px}
+#back:disabled{opacity:.48;cursor:default}
+.walk{margin:42px 0}
+.walk article{display:grid;grid-template-columns:1fr 2fr;gap:18px;padding:26px 0;border-top:1px solid #bccfc7}
+.walk p{font-size:1.08rem}
+code{display:block;font-size:.94rem;line-height:1.65;border-left:4px solid #006954;padding:12px 16px;margin-top:16px;background:#e4efea;overflow-wrap:anywhere}
+#lab details{color:var(--ink);margin-bottom:22px}
+#lab summary{font-size:1.2rem;font-weight:700}
 .link{font-weight:750}
 #install{border-top:1px solid #bdcfc9}
 .install{grid-template-columns:4fr 6fr;margin-top:0}
@@ -61,6 +62,6 @@ p.fine{font-size:1rem;margin:28px 0 14px;max-width:82ch}
 footer{border-top:1px solid #bdcfc9}
 @media(hover:hover){button:hover,.pill:hover,#step:hover{background:#16624e;color:white}nav a:hover,footer a:hover,#play:hover{color:var(--green);text-decoration:underline}#zoom{cursor:zoom-in}}
 @media(max-width:1060px){.hero{grid-template-columns:45fr 55fr}.stage{padding:6% 5%}.controls{padding:12px}.controls small{font-size:.76rem}.controls strong,#step{font-size:.88rem}.actions{gap:14px}.actions .pill{padding:0 18px}}
-@media(max-width:860px){.hero,.features,.install{grid-template-columns:1fr;gap:28px}.hero{max-width:670px;padding:18px 0 46px}.intro{padding:24px 0}h1{font-size:clamp(4rem,14vw,6.5rem)}.intro>p:not(.eyebrow){max-width:47ch}.stage{padding:6%;border-radius:24px}header,footer,nav{gap:16px;min-height:74px}nav a:not(:last-child){display:none}.result{grid-template-columns:92px 1fr 95px 85px;gap:12px}.wrap{width:88%}footer{flex-wrap:wrap;padding:24px 0}.features{margin-top:42px}}
-@media(max-width:540px){.brand{font-size:1.26rem;gap:2px}.brand img{width:40px;height:40px}header .pill{padding:0 14px;font-size:.8rem}header,nav,footer{gap:12px;font-size:.82rem}h1{font-size:15vw;margin:22px 0}.actions{margin:26px 0 14px}.actions .pill,#play{font-size:.9rem}.actions .pill{min-height:50px}.controls{align-items:stretch;flex-direction:column;border-radius:15px}.controls small,.controls strong{font-size:.92rem}.demohead{margin-bottom:1rem}.tabs button{padding:0 11px;font-size:.85rem}.result{font-size:1.12rem;grid-template-columns:1fr auto auto}.result div{grid-column:1/-1;grid-row:2}.caption{gap:8px}.caption span{white-space:nowrap}video{border-radius:12px}h2{font-size:12vw}.features h3{font-size:1.38rem}footer .brand{width:100%}}
-@media(prefers-reduced-motion:reduce){.result i{transition:none}}
+@media(max-width:860px){.hero,.features,.install{grid-template-columns:1fr;gap:28px}.hero{max-width:670px;padding:18px 0 46px}.intro{padding:24px 0}h1{font-size:clamp(4rem,14vw,6.5rem)}.intro>p:not(.eyebrow){max-width:47ch}.stage{padding:6%;border-radius:24px}header,footer,nav{gap:16px;min-height:74px}nav a:not(:last-child){display:none}.wrap{width:88%}footer{flex-wrap:wrap;padding:24px 0}.features{margin-top:42px}}
+@media(max-width:540px){.brand{font-size:1.26rem;gap:2px}.brand img{width:40px;height:40px}header .pill{padding:0 14px;font-size:.8rem}header,nav,footer{gap:12px;font-size:.82rem}h1{font-size:15vw;margin:22px 0}.actions{margin:26px 0 14px}.actions .pill,#play{font-size:.9rem}.actions .pill{min-height:50px}.controls{flex-wrap:wrap;border-radius:15px}.controls>div{flex-basis:100%}#step{flex:1}.walk article{grid-template-columns:1fr;gap:2px}.controls small,.controls strong{font-size:.92rem}.demohead{margin-bottom:1rem}.caption{gap:8px}.caption span{white-space:nowrap}video{border-radius:12px}h2{font-size:12vw}.features h3{font-size:1.38rem}footer .brand{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

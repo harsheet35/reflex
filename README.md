@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/reflex.png" width="92" alt=""></p>
 <h1 align="center">Reflex Studio</h1>
-<p align="center"><b>A Mac assistant you can steer.</b><br>Point out a button, guide a task or change your mind before a move.</p>
+<p align="center"><b>A Mac assistant you can steer.</b><br>Filter launch issues, review the right files and record a decision across four Mac apps.</p>
 
 <p align="center">
   <a href="https://github.com/harsheet35/reflex/releases/download/v0.3.0/Reflex-Studio-arm64.dmg"><b>Download for Mac ↓</b></a> &nbsp; · &nbsp;
@@ -8,54 +8,47 @@
   <a href="https://harsheet35.github.io/reflex/#film">Watch the 34-second film</a>
 </p>
 
-<p align="center"><a href="https://harsheet35.github.io/reflex/#film"><img src="docs/media/preview.gif" width="850" alt="Reflex previews a ticket move to Review. The user changes the destination to Done, confirms once, then undoes the move."></a></p>
+<p align="center"><a href="https://harsheet35.github.io/reflex/#film"><img src="docs/media/preview.gif" width="850" alt="Reflex filters 18 issues in Zen, cancels an outdated selection in Finder and verifies two files in Preview and TextEdit."></a></p>
 
 <p align="center">Apple Silicon · macOS 14+ · Voice on macOS 26+ · <a href="LICENSE">MIT</a> · <a href="https://github.com/harsheet35/reflex/releases/tag/v0.3.0">Preview release and checksum</a></p>
 
-## Start with a change of plan
+## Can we ship checkout today?
 
-1. Open the disk image and drag **Reflex Studio** into **Applications**. Open it there.
-2. Choose **Preview a move**. Ticket #42 is still in Inbox. The sample board shows where it would land in Review.
-3. Choose **Done** instead. The history still shows zero writes.
-4. Choose **Confirm move**. Reflex checks the result. Choose **Preview undo** to review the return trip.
+The [34-second film](https://harsheet35.github.io/reflex/#film) shows a launch review using real Mac apps and sample data. You choose the next step. Reflex checks the targets.
 
-No account, permissions, API key or model needed for the sample. The desktop app currently supports macOS only.
+| App | What happened on the test Mac |
+| --- | --- |
+| **Zen** | Three named controls narrowed 18 issues to 12 mobile issues, 7 checkout issues and 2 blockers. |
+| **Finder** | The selection changed after preview. Reflex canceled the three-file plan before it opened anything. |
+| **Preview + TextEdit** | Reflex checked the revised pair, opened the launch brief and decision log, and verified both files in 1.071 seconds on this run. |
+| **TextEdit** | Reflex appended the supplied decision and checked the exact text. Saving stayed with the user. |
 
-> [!IMPORTANT]
-> This preview is ad hoc signed and lacks Apple notarization. macOS may block it. Check the [SHA-256 and installation notes](https://github.com/harsheet35/reflex/releases/tag/v0.3.0) before opening. Keep Gatekeeper enabled.
+[Try the interactive replay](https://harsheet35.github.io/reflex/) · [Open the sample tracker](https://harsheet35.github.io/reflex/orbit/) · [Download the sample files](https://harsheet35.github.io/reflex/orbit/Orbit-review.zip)
 
-## Try it in another app
+The film edits together separate local commands with scripted approvals. The timer covers opening and verifying the two files only. No model wrote the decision.
 
-Open Calculator with one window. Press **Control + Option + Command + J**. Type `Locate 7`, press Return and choose **Highlight**. Reflex reads the window locally and marks the digit without pressing it.
+## Try Reflex
+
+1. [Download the Mac preview](https://github.com/harsheet35/reflex/releases/download/v0.3.0/Reflex-Studio-arm64.dmg). Drag **Reflex Studio** into **Applications** and open it.
+2. Choose **Preview a move** for an offline practice task. Change the destination to Done, confirm, then try **Preview undo**. No keys or permissions needed.
+3. In **Setup**, enable Accessibility for the four-app workflow. Reopen Reflex. Press **Control + Option + Command + J** over Zen and choose **Agent**.
 
 <img src="docs/images/command-bar.png" width="530" alt="Reflex floating command bar">
 
-| What you want | What to do |
-| --- | --- |
-| See where to click | Type `Agent click Search button` in an app with that button. Pick **Guide me**, then **Preview**. |
-| Talk instead | In the Agent panel, choose **Live voice**. Say “Locate Search” and then “Stop”. The speaker button turns replies on. |
-| Try a model | Choose **Agent** and enter a visual request. Pick a provider and model. Start with **Simulate**. [Model setup](docs/GUIDE.md) |
-| Stop | Press **Esc** or choose **Stop**. Actions already sent may finish. |
+Open the sample tracker. Enter `Steps: click Mobile; click Checkout; click Blockers`. Choose **Take action**, then **Preview**. Check all three names before confirming. [Follow the remaining steps](https://harsheet35.github.io/reflex/#lab).
 
-**Setup** on the sample board shows optional permissions. Screen Recording enables window reading. Accessibility enables named controls. Microphone enables voice. Reopen Reflex after changing access. Quit older Reflex builds if the shortcut is busy.
+> [!IMPORTANT]
+> This Apple Silicon preview is ad hoc signed and lacks Apple notarization. macOS may block it. Check the [checksum and installation notes](https://github.com/harsheet35/reflex/releases/tag/v0.3.0). Windows is unsupported.
 
-**Take action** can send input immediately. Hosted models can receive screenshots and app data even in simulation. Review sharing before approving. Provider charges may apply.
+## Reflex and Skydive
 
-## How fast can it pick a target?
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) offers real-time interaction through ChatGPT. Reflex is an open-source option for running specific commands locally and choosing your model for other requests. We haven’t measured Reflex against Skydive on matched tasks.
 
-We ran the same local Rana 9B model on twelve Calculator and TextEdit prompts. Reflex used a compact single-target prompt and reduced image size. Freefall used its calibrated planner. Both received the same source captures.
-
-| First proposed target | Reflex Studio | Freefall |
-| --- | ---: | ---: |
-| Median time, misses included | **2.47 s** | 7.97 s |
-| Calculator hits | 6/6 | 6/6 |
-| TextEdit hits | 5/6 | 2/6 |
-
-One run per prompt. Six prompts informed tuning. Both missed center alignment. These are proposal times, excluding capture, confirmation and execution. The [full results](docs/CAPABILITIES.md) include every miss, the model settings and reproduction steps.
+**Take action** can send input immediately. Stop cancels pending steps. Earlier actions can remain in effect. Hosted models can receive screenshots and app data even in simulation. Review sharing before approving.
 
 ## What runs where?
 
-Reflex links [Freefall](https://github.com/walidboulanouar/freefall) for app control and model sessions. It adds an on-device text finder, reviewed sequences of named controls, verified Finder workflows and a sandbox for practicing corrections. Only supported workflows offer checked undo.
+Use on-device text recognition, reviewed sequences of named controls and verified Finder workflows without starting a model. Only supported workflows offer checked undo.
 
 | Run locally | Bring a hosted model |
 | --- | --- |
@@ -72,8 +65,10 @@ cd reflex
 ./scripts/run.sh --studio
 ```
 
-[Full guide](docs/GUIDE.md) · [Measurements and limits](docs/CAPABILITIES.md) · [Freefall integration](docs/FREEFALL.md) · [Freefall license](ThirdParty/Freefall-LICENSE.txt)
+[Full guide](docs/GUIDE.md) · [Measurements and limits](docs/CAPABILITIES.md) · [Integration details](docs/FREEFALL.md)
 
-## License
+## Credits and license
+
+Reflex uses [Freefall](https://github.com/walidboulanouar/freefall) for underlying app control and model sessions.
 
 Original Reflex code is available under the [MIT License](LICENSE). Freefall retains its [own MIT notice](ThirdParty/Freefall-LICENSE.txt). Other dependencies retain their respective licenses.
