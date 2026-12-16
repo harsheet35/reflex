@@ -83,10 +83,15 @@ struct AgentView: View {
         if agent.active {
           Button("Stop") { agent.stop() }.buttonStyle(.borderedProminent).tint(.red)
         } else {
-          Button(mode == .background ? "Share & run" : mode == .guide ? "Share & guide" : "Share & simulate") {
+          Button {
             voice.cancel()
             agent.start(mode: mode, planner: planner, model: model.trimmingCharacters(in: .whitespaces), instruction: request)
-          }.buttonStyle(.borderedProminent).tint(mint).foregroundStyle(.black)
+          } label: {
+            Text(mode == .background ? "Share & run" : mode == .guide ? "Share & guide" : "Share & simulate")
+              .fontWeight(.semibold).foregroundStyle(.black)
+              .padding(.horizontal, 12).padding(.vertical, 7)
+              .background(mode == .background ? Color.orange : mint, in: Capsule())
+          }.buttonStyle(.plain)
             .disabled(request.isEmpty || voice.active || model.isEmpty)
         }
       }
@@ -101,7 +106,7 @@ struct AgentView: View {
         if let ms = agent.elapsed { Text("First result · \(ms) ms").monospacedDigit() }
       }.font(.caption).foregroundStyle(mint)
     }
-    .padding(18).frame(width: 560, height: 348)
+    .padding(18).frame(width: 560, height: 320)
     .background(Color(red: 0.06, green: 0.1, blue: 0.14), in: RoundedRectangle(cornerRadius: 20))
     .environment(\.colorScheme, .dark)
     .onAppear {

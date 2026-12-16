@@ -68,3 +68,31 @@ The same wrapper exposes upstream `run`, `serve`, `bench`, `models` and `replay`
 This invokes Freefall's instant parser on a synthetic 1440 × 900 display. No screen capture, model or input injection occurs. The parser returns a literal open command for “open selected files”. Reflex instead enumerates the actual Finder selection for review. Freefall generates scroll, tab and zoom commands that Reflex does not execute natively. This checks parsing only. It says nothing about the full Freefall planner's success rate.
 
 Local MCP discovery and the Reflex review request were tested separately. Live MCP actions, continuous audio, hosted screen streaming, arbitrary cross-app planning and comparative end-to-end performance remain unverified.
+
+## Local grounding pilot
+
+On 2026-12-16, we compared the pinned Freefall server (7709dd5) and the Reflex session wrapper with the same Ollama model, `abliterant/qwen3.5-rana:9b`, and local decider. The fixture shows an invoice search box, three results and a Send button. Each request starts a fresh dry-run session. Timing starts at text submission and ends at the first proposed command, with a 16-second deadline. The harness never dispatches input.
+
+| First proposal | Reflex light | Freefall light | Reflex dark | Freefall dark | Freefall light with norm1000 |
+| --- | --- | --- | --- | --- | --- |
+| Search button | hit | timeout | hit | timeout | hit |
+| Second result | hit | miss | hit | miss | miss |
+| First result | hit | miss | hit | miss | hit |
+| Open third result | miss | miss | miss | miss | miss |
+| Scroll down, next tab, zoom in | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+
+Reflex returned its three correct light-mode clicks in 6.87, 6.89 and 7.08 seconds. Both systems parsed “Open the third invoice result” as an app or folder launch. The three navigation commands took 1 to 2 ms with Freefall's shared instant parser.
+
+The original Reflex and Freefall configurations both timed out on Search. The model repeatedly returned x=872 on an 840-pixel image. We changed the Reflex default for this exact model to Freefall's built-in `norm1000` coordinate mode. The comparison above includes that change. The calibrated Freefall column tests the same setting directly. This was a diagnostic on one layout used during tuning. Repeated light and dark renders share geometry. One run per prompt cannot establish superiority, real click success, or end-to-end speed.
+
+To reproduce, start a local Ollama server with the model installed. From the repository root, use the Studio Python environment created by the build. The script reads only the generated fixture image.
+
+```sh
+swift build --package-path ThirdParty/Freefall/app --product FixtureApp
+fixture=ThirdParty/Freefall/app/.build/debug/FixtureApp
+"$fixture" --render "$PWD/.build/fixture.png"
+"$fixture" --render "$PWD/.build/fixture-dark.png" --dark
+.build/brain/bin/python -I scripts/compare_grounding.py
+.build/brain/bin/python -I scripts/compare_grounding.py --dark
+.build/brain/bin/python -I scripts/compare_grounding.py --calibrated
+```

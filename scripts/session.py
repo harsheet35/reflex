@@ -10,7 +10,11 @@ from freefall.server import Hub, listen, ws_logger
 async def run(provider):
     if not provider.startswith(("ollama:", "lmstudio:", "vllm:")):
         raise ValueError("Expected a local model")
-    hub = Hub(Config(provider=provider, decider="local", stt="fake", log_sessions=False))
+    config = Config(provider=provider, decider="local", stt="fake", log_sessions=False)
+    # Rana returns points on a 0–1000 grid even when the frame is smaller.
+    if provider == "ollama:abliterant/qwen3.5-rana:9b":
+        config.coordinate_space = "norm1000"
+    hub = Hub(config)
     path = "/" + secrets.token_urlsafe(32)
     claimed = False
     finished = asyncio.Event()
