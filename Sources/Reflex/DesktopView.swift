@@ -18,12 +18,16 @@ struct DesktopView: View {
     if desktop.pendingView != nil || desktop.viewReceipt != nil { return 160 }
     if desktop.guide != nil { return 166 }
     if !desktop.controls.isEmpty { return 120 + listHeight }
-    if expanded { return 162 }
+    if expanded { return 205 }
     if desktop.suggestion != nil || desktop.target != nil || desktop.needsAccess { return 150 }
     return feedback.isEmpty ? 64 : 122
   }
   private func submit(_ command: String) {
     expanded = false
+    if desktop.guide == nil, command.lowercased().hasPrefix("agent ") {
+      desktop.openAgent(String(command.dropFirst(6)))
+      return
+    }
     if desktop.guide != nil {
       text = ""
       desktop.follow(command)
@@ -136,6 +140,17 @@ struct DesktopView: View {
       if height > 64 {
         VStack(alignment: .leading, spacing: 8) {
           if expanded {
+            if desktop.source != NSRunningApplication.current, Bundle.main.url(forResource: "session", withExtension: "py") != nil {
+              Button { desktop.openAgent(text) } label: {
+                HStack {
+                  Label("Agent", systemImage: "sparkles").foregroundStyle(accent)
+                  Text("Simulate, guide or act in " + (desktop.source?.localizedName ?? "this app"))
+                    .lineLimit(1)
+                  Spacer()
+                  Image(systemName: "chevron.right")
+                }.padding(.vertical, 5)
+              }.buttonStyle(.plain)
+            }
             HStack {
               Button("Files") { desktop.route?(.files, "") }
               Button("Routines") { desktop.route?(.workspaces, "") }

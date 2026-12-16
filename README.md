@@ -6,7 +6,22 @@ Press **⌃⌥⌘J** in any Mac app. Type or dictate a command, review the targe
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
-## Run
+## Try the app agent
+
+Reflex Studio brings Freefall's planner and overlay into the command bar. Use a local vision model through Ollama, LM Studio or vLLM. Start your model server, then run these commands with Xcode 26+, Git and uv installed.
+
+```sh
+git submodule update --init ThirdParty/Freefall
+./scripts/run.sh --studio
+```
+
+Close other Reflex builds first so the shortcut is available. In a disposable app window, press **⌃⌥⌘J**, type **Agent zoom in** and press Return. Choose a server and enter its installed model name. **Share & simulate** starts app capture and previews commands without posting clicks or keys. **Guide me** shows targets. **Take action** allows immediate input in the app, with Freefall's risk checks. Use **Stop** to end capture and cancel pending work.
+
+Try **Steps: next tab; zoom in; scroll down** from the bookmark menu. Reflex checks the focused window between steps. Save a request to reuse it in that app. Reopening a saved request starts in Simulate.
+
+Read [permissions, data flow and limitations](docs/FREEFALL.md) before sharing real windows. Studio is a development build. Keep the app beside its Python environment in `.build`.
+
+## Run without the planner
 
 From a checkout on a Mac with Xcode 26 or newer, run
 

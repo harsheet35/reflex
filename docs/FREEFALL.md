@@ -1,5 +1,33 @@
 # Agent requests and Freefall
 
+## Reflex Studio
+
+Open **…** in the command bar over another app and choose **Agent**. You can also prefix a request with `Agent `. Check the app name, mode, model and text before clicking Share. On macOS 26+, the microphone transcribes locally. Dictating a correction stops the current session and lets you review the replacement.
+
+### What Share allows
+
+* All modes use Screen Recording to capture the selected app's windows. Multiple windows can be visible. The planner can receive app pixels, Accessibility information and the task. Avoid sensitive windows. Use a trusted local model server. A server can log or forward its inputs.
+* Studio runs a short-lived Freefall planner on a random loopback port. One session can connect using a random URL. The planner uses a local decider. Ollama, LM Studio and vLLM use ports 11434, 1234 and 8000 respectively. No API keys are passed to the process. The separate MCP integration below has different permissions.
+* Simulate records input plans. Guide shows targets. Take action allows real app input, including clicks, typing, scrolling and shortcuts. It requires Accessibility and a working takeover monitor. Freefall may ask for confirmation on risky actions. A normal step can run immediately. Actions inside an app can affect other systems.
+* Stop, closing the panel, task completion or switching apps ends the session. Escape works while the panel has focus. Global Escape depends on macOS event permissions. Stopping cannot reverse an action already sent. First result measures dispatch to the first executor response, excluding startup. A planner completion does not verify the resulting app state.
+
+### Reuse a request
+
+The bookmark menu stores up to ten literal requests per app in local preferences. Anyone with access to those preferences can read them. Avoid secrets. Clear the list from the same menu.
+
+Start with `Steps:` for one to six semicolon-separated actions. Use next tab, previous tab, zoom in, zoom out, scroll down or scroll up. Each goes through Freefall's instant command path. Multiple steps require Accessibility and a focused window. Reflex waits for a newer frame and checks window identity before continuing. It cannot verify which tab is active or whether a scroll moved the page. Other saved requests are interpreted again and may produce different actions.
+
+### Background checks
+
+```sh
+REFLEX_BUILD_ONLY=1 ./scripts/run.sh --studio
+swift test
+node --test Tests/board.test.cjs
+.build/brain/bin/python -I scripts/check_session.py
+```
+
+The protocol check uses generated JPEGs, a loopback fixture that streams a scripted response and synthetic command acknowledgments. It tests interruption, invalid session URLs and the six navigation actions across all three provider adapters. It measures proposal latency only. It does not evaluate a real model, foreground apps or capture your desktop.
+
 ## Native integration
 
 The macOS target links FreefallCore and FreefallClient from the pinned submodule. These actions run inside Reflex without Python, network calls, screenshots or a separate Freefall client.
@@ -39,4 +67,4 @@ The same wrapper exposes upstream `run`, `serve`, `bench`, `models` and `replay`
 
 This invokes Freefall's instant parser on a synthetic 1440 × 900 display. No screen capture, model or input injection occurs. The parser returns a literal open command for “open selected files”. Reflex instead enumerates the actual Finder selection for review. Freefall generates scroll, tab and zoom commands that Reflex does not execute natively. This checks parsing only. It says nothing about the full Freefall planner's success rate.
 
-M14 verified local MCP discovery and the Reflex review request. Live upstream actions, realtime audio and video, background execution, hosted providers, and end-to-end performance comparisons remain unverified. Native Reflex still lacks general pointer and keyboard automation, arbitrary multi-app planning, screen grounding and per-stage trace replay.
+Local MCP discovery and the Reflex review request were tested separately. Live MCP actions, continuous audio, hosted screen streaming, arbitrary cross-app planning and comparative end-to-end performance remain unverified.

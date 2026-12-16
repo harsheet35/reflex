@@ -121,6 +121,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    desktop.close()
     DistributedNotificationCenter.default().removeObserver(self)
     if let commandKey { UnregisterEventHotKey(commandKey) }
     if let workspaceKey { UnregisterEventHotKey(workspaceKey) }

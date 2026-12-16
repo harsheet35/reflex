@@ -62,6 +62,23 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   private(set) var source: NSRunningApplication?
   let voice = Voice()
   private var panel: NSPanel?
+  private var agent: AgentSession?
+
+  func openAgent(_ prompt: String) {
+    guard let panel, let source, source != .current, let bundle = source.bundleIdentifier else {
+      status = "Open Reflex over the app you want to use."
+      return
+    }
+    reset()
+    let session = AgentSession(app: source, bundle: bundle)
+    agent = session
+    let view = AgentView(agent: session, voice: voice, close: { [weak self] in self?.close() },
+      prompt: prompt)
+    let host = NSHostingView(rootView: view)
+    host.sizingOptions = []
+    panel.contentView = host
+    resize(height: 348)
+  }
   @Published private(set) var controls: [String] = []
   @Published private(set) var showing = false
   @Published private(set) var guide: Guide?
@@ -123,10 +140,12 @@ final class DesktopController: NSObject, ObservableObject, NSWindowDelegate {
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    if notification.object as? NSPanel === panel && openingIndex == nil { close() }
+    if notification.object as? NSPanel === panel && agent == nil && openingIndex == nil { close() }
   }
 
   func close() {
+    agent?.stop()
+    agent = nil
     reset()
     let window = panel
     panel = nil
