@@ -1,3 +1,4 @@
+import AVFoundation
 import FreefallCore
 import SwiftUI
 
@@ -12,7 +13,47 @@ struct AgentView: View {
   @State private var settings = false
   @State private var pending: PlannerRequest?
   @State private var useVision = false
-  private var control: ControlRequest? { useVision ? nil : ControlRequest(request) }
+  @State private var listening = false
+  @AppStorage("speakAgentReplies") private var speak = false
+  @State private var speaker = AVSpeechSynthesizer()
+
+  @available(macOS 26, *)
+  private func toggleHandsFree() {
+    speaker.stopSpeaking(at: .immediate)
+    if listening {
+      voice.cancel()
+      if agent.active { agent.stop() }
+      listening = false
+      return
+    }
+    if agent.active { agent.stop() }
+    pending = nil
+    voice.cancel()
+    mode = .guide
+    listening = true
+    voice.begin(live: true) { input in
+      let command = Guide.normalized(input)
+      if ["stop", "cancel", "done"].contains(command) {
+        toggleHandsFree()
+        return
+      }
+      guard !speaker.isSpeaking else { return }
+      if let scan = ScreenLabel.query(command) {
+        if agent.active { agent.stop() }
+        prompt = command
+        agent.scan(scan)
+      } else if let target = ControlSequence(command) {
+        if agent.active { agent.stop() }
+        prompt = command
+        agent.preview(target, mode: .guide)
+      } else {
+        prompt = input
+      }
+    }
+  }
+
+  private var control: ControlSequence? { useVision ? nil : ControlSequence(request) }
+  private var scan: String? { useVision || mode == .background ? nil : ScreenLabel.query(request) }
   private var plan: PlannerRequest {
     PlannerRequest(provider: planner, model: model.trimmingCharacters(in: .whitespaces),
                    instruction: request, mode: mode, bundle: agent.bundle)
@@ -33,6 +74,17 @@ struct AgentView: View {
         Label(agent.local ? "On device" : agent.active ? "Sharing app" : "Capture off",
           systemImage: agent.active ? "record.circle.fill" : "lock")
           .foregroundStyle(agent.active ? Color.orange : mint)
+        if #available(macOS 26, *) {
+          Button(listening ? "End voice" : "Live voice") { toggleHandsFree() }
+            .disabled(voice.active && !listening)
+            .help("Listen for one minute. Say Locate followed by visible text, or Stop.")
+        }
+        Button {
+          speak.toggle()
+          if !speak { speaker.stopSpeaking(at: .immediate) }
+        } label: { Image(systemName: speak ? "speaker.wave.2.fill" : "speaker.slash") }
+          .help(speak ? "Mute spoken replies" : "Speak replies aloud")
+          .accessibilityLabel(speak ? "Mute spoken replies" : "Speak replies aloud")
         Button(action: close) { Image(systemName: "xmark") }
           .accessibilityLabel("Close and stop").keyboardShortcut(.cancelAction)
       }
@@ -40,8 +92,8 @@ struct AgentView: View {
         Text("Simulate").tag(InputMode.dryRun)
         Text("Guide me").tag(InputMode.guide)
         Text("Take action").tag(InputMode.background)
-      }.pickerStyle(.segmented).labelsHidden().disabled(agent.active)
-      Text(control != nil
+      }.pickerStyle(.segmented).labelsHidden().disabled(agent.active || listening)
+      Text(listening ? "Local guide · Say “Locate” and a visible label, or “Stop”. No clicks or model calls." : scan != nil ? "Read one app window locally and highlight matching text. No input is sent." : control != nil
         ? "Find a named button or link locally. Take action requires confirmation."
         : plan.navigation
         ? (mode == .background ? "Reflex captures this app locally and runs the steps immediately." : "Reflex captures this app locally. No clicks or keystrokes will be sent.")
@@ -62,6 +114,7 @@ struct AgentView: View {
               voice.begin { prompt = $0 }
             }
           } label: { Image(systemName: voice.active ? "stop.circle.fill" : "mic.fill") }
+            .disabled(listening)
             .accessibilityLabel(voice.active ? "Finish dictation" : "Stop and dictate")
         }
         Menu {
@@ -88,11 +141,11 @@ struct AgentView: View {
           .disabled(agent.active || voice.active).help("Requests saved locally for this app")
       }.padding(10).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
       HStack {
-        if control != nil {
-          Label("Local controls", systemImage: "scope")
+        if control != nil || scan != nil {
+          Label(scan == nil ? "Local controls" : "Read text", systemImage: "scope")
           Spacer()
           if !agent.active {
-            Button("Use vision") { useVision = true }
+            Button(scan == nil ? "Use vision" : "Use model") { useVision = true }
           }
         } else {
           Picker("Provider", selection: $planner) {
@@ -116,16 +169,17 @@ struct AgentView: View {
         } else {
           Button {
             voice.cancel()
+            if let scan { agent.scan(scan); return }
             if let control { agent.preview(control, mode: mode); return }
             if !plan.navigation { UserDefaults.standard.set(plan.model, forKey: planner.modelKey) }
             if plan.hosted { pending = plan } else { agent.start(plan) }
           } label: {
-            Text(control != nil ? "Preview" : plan.hosted ? "Review sharing" : mode == .background ? "Run" : mode == .guide ? "Guide" : "Simulate")
+            Text(scan != nil ? "Highlight" : control != nil ? "Preview" : plan.hosted ? "Review sharing" : mode == .background ? "Run" : mode == .guide ? "Guide" : "Simulate")
               .fontWeight(.semibold).foregroundStyle(.black)
               .padding(.horizontal, 12).padding(.vertical, 7)
               .background(mode == .background ? Color.orange : mint, in: Capsule())
           }.buttonStyle(.plain)
-            .disabled(request.isEmpty || voice.active || (control == nil && !plan.ready) || pending != nil)
+            .disabled(request.isEmpty || voice.active || (control == nil && scan == nil && !plan.ready) || pending != nil)
         }
       }
       if let approval = pending, approval == plan, !voice.active {
@@ -139,13 +193,13 @@ struct AgentView: View {
           }.buttonStyle(.borderedProminent)
         }
       } else {
-        Text(agent.active ? agent.meter : control != nil ? "Accessibility · No screenshots or model calls" : plan.navigation ? "Local shortcut · No model needed" :
+        Text(agent.active ? agent.meter : scan != nil ? "Local capture · No model calls" : control != nil ? "Accessibility · No screenshots or model calls" : plan.navigation ? "Local shortcut · No model needed" :
           plan.hosted ? "Cloud · Approval required for each request" : "Local server")
           .font(.caption).foregroundStyle(mint)
       }
       Divider()
       ScrollView {
-        Text(voice.active ? voice.feedback : agent.status + (agent.active || agent.meter.isEmpty ? "" : "\n" + agent.meter))
+        Text(listening ? voice.feedback + "\n" + agent.status : voice.active ? voice.feedback : agent.status + (agent.active || agent.meter.isEmpty ? "" : "\n" + agent.meter))
           .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
       }
       HStack {
@@ -159,7 +213,28 @@ struct AgentView: View {
     .environment(\.colorScheme, .dark)
     .onChange(of: request) { _, _ in useVision = false }
     .onChange(of: planner) { _, next in model = next.savedModel }
-    .onChange(of: voice.active) { _, _ in pending = nil }
+    .onChange(of: voice.active) { _, active in
+      pending = nil
+      if !active { listening = false }
+    }
+    .onChange(of: agent.status) { _, text in
+      guard speak, !text.isEmpty, !text.hasSuffix("…") else { return }
+      speaker.stopSpeaking(at: .immediate)
+      if listening {
+        let found = text.hasPrefix("Found") || text.hasPrefix("Showing")
+        speaker.speak(AVSpeechUtterance(string: found ? "Highlighted." : "Check the panel."))
+      } else {
+        speaker.speak(AVSpeechUtterance(string: String(text.prefix(400))))
+      }
+    }
+    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
+      if listening && !agent.app.isActive {
+        voice.cancel()
+        listening = false
+        speaker.stopSpeaking(at: .immediate)
+      }
+    }
+    .onDisappear { speaker.stopSpeaking(at: .immediate); voice.cancel() }
     .onChange(of: plan) { _, _ in pending = nil }
     .onAppear {
       model = planner.savedModel

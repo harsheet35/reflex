@@ -22,6 +22,8 @@ final class LiveControlTests: XCTestCase {
     let fixture = Process()
     fixture.executableURL = root.appendingPathComponent("bench/ReflexFixture.app/Contents/MacOS/FixtureApp")
     fixture.environment = ["PATH": "/usr/bin:/bin"]
+    _ = NSApplication.shared
+    fixture.standardError = FileHandle.nullDevice
     try fixture.run()
     defer { if fixture.isRunning { fixture.terminate() } }
     let pid = fixture.processIdentifier
@@ -112,6 +114,20 @@ final class LiveControlTests: XCTestCase {
       print("REFLEX", ids[i], "preview ms", Double(preview - start)/1e6,
             "readback ms", Double(DispatchTime.now().uptimeNanoseconds - start)/1e6, verified)
     }
+    let scanStart = DispatchTime.now().uptimeNanoseconds
+    let box = try await ScreenLabel.scan("invoice result 2", pid: pid)
+    print("LIVE OCR including capture ms", Double(DispatchTime.now().uptimeNanoseconds - scanStart)/1e6)
+    let liveBox = try XCTUnwrap(box)
+    XCTAssertTrue(try XCTUnwrap(find("result-2").frame).contains(CGPoint(x: liveBox.midX, y: liveBox.midY)))
+
+    let sequence = try XCTUnwrap(ControlSequence("Steps: click invoice result 1; click invoice result 2; click invoice result 3"))
+    let prepared = try await sequence.prepare(pid: pid)
+    for (index, step) in prepared.enumerated() {
+      try await step.locator.pressControl(step.request)
+      try await Task.sleep(for: .milliseconds(90))
+      XCTAssertEqual(try find("opened-label").value, "Opened invoice result " + String(index + 1))
+    }
+
     let prior = try XCTUnwrap(ControlRequest(prompts[3]))
     do {
       try await locator.pressControl(prior)

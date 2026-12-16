@@ -16,7 +16,7 @@ from websockets.exceptions import ConnectionClosed
 async def exercise(vendor, endpoint):
     hosted = vendor not in {"ollama", "lmstudio", "vllm"}
     child = await asyncio.create_subprocess_exec(
-        sys.executable, "-I", str(Path(__file__).with_name("session.py")), vendor + ":fixture",
+        sys.executable, "-IB", str(Path(__file__).with_name("session.py")), vendor + ":fixture",
         *(["--share-once"] if hosted else []), stdin=asyncio.subprocess.PIPE,
         env={"FREEFALL_" + vendor.upper() + "_BASE_URL": endpoint},
         stdout=asyncio.subprocess.PIPE)
@@ -98,7 +98,7 @@ async def exercise(vendor, endpoint):
 async def main():
     for flags, expected in [([], b"Consent required"), (["--share-once"], b"Missing provider key")]:
         child = await asyncio.create_subprocess_exec(
-            sys.executable, "-I", str(Path(__file__).with_name("session.py")), "openai:fixture", *flags,
+            sys.executable, "-IB", str(Path(__file__).with_name("session.py")), "openai:fixture", *flags,
             env={}, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE)
         out, err = await child.communicate()

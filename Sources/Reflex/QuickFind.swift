@@ -104,6 +104,7 @@ final class QuickFind: NSObject, NSApplicationDelegate, NSWindowDelegate, Observ
       let window = NSApp.windows.first(where: { $0.title == "Reflex" && !($0 is NSPanel) })
     else { return }
     sandboxWindow = window
+    guard UserDefaults.standard.bool(forKey: "welcomeComplete") else { return }
     desktop.toggle()
     window.orderOut(nil)
   }

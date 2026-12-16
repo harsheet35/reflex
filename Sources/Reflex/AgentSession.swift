@@ -95,14 +95,47 @@ final class AgentSession: ObservableObject {
   @Published private(set) var local = false
   @Published private(set) var confirmation: String?
   private var lookup: Task<Void, Never>?
-  private var pendingControl: (ControlLocator, ControlRequest)?
+  private var pendingControl: [ControlSequence.Press]?
 
-  func preview(_ request: ControlRequest, mode: InputMode) {
+  func scan(_ label: String) {
+    guard !active, app.isActive, !app.isTerminated else { return }
+    guard CGPreflightScreenCaptureAccess() else {
+      status = "Allow Screen Recording in Setup, then reopen Reflex."
+      return
+    }
+    active = true
+    local = true
+    watchTarget()
+    activity = []
+    elapsed = nil
+    meter = "On-device text recognition · No model calls"
+    status = "Reading visible text…"
+    let pid = app.processIdentifier
+    let start = ContinuousClock.now
+    lookup = Task { [weak self] in
+      do {
+        let rect = try await ScreenLabel.scan(label, pid: pid)
+        guard let self, !Task.isCancelled else { return }
+        guard app.isActive else { stop("App changed."); return }
+        let d = start.duration(to: .now).components
+        elapsed = Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000)
+        guard let rect else { stop("No unique text match. Try the model for icons."); return }
+        showControl?(rect, label)
+        status = "Found “" + label + "”. This is a highlight only."
+        try await Task.sleep(for: .seconds(4))
+        stop("Found “" + label + "”.")
+      } catch {
+        if !Task.isCancelled { self?.stop("Keep one visible window open and allow Screen Recording.") }
+      }
+    }
+  }
+
+  func preview(_ request: ControlSequence, mode: InputMode) {
     guard !active, mode != .drive, app.isActive, !app.isTerminated else {
       status = "Reopen Reflex over the target app."
       return
     }
-    let locator = ControlLocator(pid: app.processIdentifier)
+    let pid = app.processIdentifier
     active = true
     local = true
     watchTarget()
@@ -113,18 +146,20 @@ final class AgentSession: ObservableObject {
     let start = ContinuousClock.now
     lookup = Task { [weak self] in
       do {
-        let (name, rect) = try await locator.previewControl(request)
+        let steps = try await request.prepare(pid: pid)
+        let name = steps.map(\.name).joined(separator: "  ›  ")
+        guard let first = steps.first else { throw ControlError.notFound }
         guard let self, !Task.isCancelled else { return }
         guard app.isActive else { stop("App changed."); return }
         let d = start.duration(to: .now).components
         elapsed = Int(d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000)
         if mode == .dryRun { stop("Would press “" + name + "”."); return }
-        showControl?(rect, name)
+        showControl?(first.frame, first.name)
         if mode == .background {
-          pendingControl = (locator, request)
+          pendingControl = steps
           confirmation = name
           status = "Review “" + name + "” before pressing."
-        } else { status = "Showing “" + name + "”. Click it yourself." }
+        } else { status = "Showing “" + first.name + "”. Click it yourself." }
       } catch {
         if !Task.isCancelled { self?.stop(error.localizedDescription) }
       }
@@ -136,7 +171,7 @@ final class AgentSession: ObservableObject {
   }
 
   func confirmControl() {
-    guard let (locator, request) = pendingControl, app.isActive, !app.isTerminated else {
+    guard let steps = pendingControl, app.isActive, !app.isTerminated else {
       stop("Target changed. Try again.")
       return
     }
@@ -145,8 +180,16 @@ final class AgentSession: ObservableObject {
     status = "Rechecking target…"
     lookup = Task { [weak self] in
       do {
-        try await locator.pressControl(request)
-        if !Task.isCancelled { self?.stop("Press sent. Check the result in the app.") }
+        guard let self else { return }
+        for step in steps {
+          try Task.checkCancellation()
+          guard app.isActive, !app.isTerminated else { throw ControlError.changed }
+          status = "Rechecking “" + step.name + "”…"
+          try await step.locator.pressControl(step.request)
+          try Task.checkCancellation()
+          activity.append(step.name)
+        }
+        stop(steps.count == 1 ? "Press sent. Check the result in the app." : "Sequence sent. Check the result in the app.")
       } catch {
         if !Task.isCancelled { self?.stop(error.localizedDescription) }
       }
@@ -187,9 +230,14 @@ final class AgentSession: ObservableObject {
       return
     }
     let child = Process()
-    child.executableURL = Bundle.main.bundleURL.deletingLastPathComponent()
-      .appendingPathComponent("brain/bin/python")
-    child.arguments = ["-I", script.path, request.spec]
+    let packaged = Bundle.main.resourceURL?.appendingPathComponent("runtime/bin/python3.12")
+    if let packaged, FileManager.default.isExecutableFile(atPath: packaged.path) {
+      child.executableURL = packaged
+    } else {
+      child.executableURL = Bundle.main.bundleURL.deletingLastPathComponent()
+        .appendingPathComponent("brain/bin/python")
+    }
+    child.arguments = ["-IB", script.path, request.spec]
     child.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin"]
     let pipe = Pipe()
     child.standardOutput = pipe

@@ -5,21 +5,40 @@ This comparison covers the macOS Studio build and the [Freefall revision linked 
 | Job | Reflex Studio | Freefall |
 | --- | --- | --- |
 | Find a named control | Local Accessibility lookup, highlight, then optional confirmed press. Rechecks identity and context. | Supplies numbered Accessibility elements to its planner and checks targets before execution. Also has instant commands. |
-| Find a visual target | Compact single-target previews for local Rana in Simulate and Guide. Full planner for other models and Take action. | Streams frames to the general planner and supports a separate pointer model. |
-| Run a sequence | Saved per-app requests and up to six tab, zoom or scroll steps with window checks. A general agent request can take multiple steps in one app. | General task queue, app switching, multiple steps, continuous observation and replanning. |
+| Find a visual target | Exact text highlights on device. Compact single-target previews for local Rana in Simulate and Guide. Full planner for other models and Take action. | Streams frames to the general planner and supports a separate pointer model. |
+| Run a sequence | Up to six named presses after one review. Saved per-app requests and up to six tab, zoom or scroll steps with window checks. A general agent request can take multiple steps in one app. | General task queue, app switching, multiple steps, continuous observation and replanning. |
 | Change Finder or TextEdit | Dedicated Finder view changes with checked restore, selected document batches, verified append to a supported text document. | General input actions, Accessibility reads and planner feedback. No equivalent dedicated receipt for these workflows identified. |
 | Repeat a work setup | Named workspaces, saved searches, date resolution and clipboard checks. | Instant launch commands, task history and app notes. |
-| Talk while working | On-device English dictation on macOS 26+. A correction interrupts the pending session. | Push-to-talk, local Whisper option, multilingual input, spoken replies and experimental live audio and video. |
+| Talk while working | On-device English dictation, one-minute voice guidance and optional spoken feedback on macOS 26+. A correction interrupts the pending session. | Push-to-talk, local Whisper option, multilingual input, spoken replies and experimental live audio and video. |
 | Share a screen | App-scoped sessions and per-request hosted consent. Local control lookup uses no pixels. | App-only or display capture, excluded apps and display selection. |
 | Control input | Simulate, Guide and app-targeted background actions. A named local press needs confirmation. | Dry-run, Guide, Background and opt-in Drive with real pointer control. |
 | Choose a model | Nine Studio adapters, personal Keychain keys, optional price estimates. Jev is a separate board decision provider. | Additional OpenAI-compatible endpoints, ChatGPT through Codex, OpenAI Realtime, Gemini Live and Gemini Computer Use. |
 | Connect external agents | Selection review MCP tool and optional upstream bridge. | Built-in observation, task and input MCP tools, CLI and server. |
 | Inspect what happened | First result time, reported usage, workflow-specific readbacks and sandbox history. | Six-stage timing, session logs and replay. |
-| Install | Development build with Xcode, SwiftPM, Python environment and pinned submodule. | Downloadable macOS app and permission walkthrough. |
+| Install | Apple Silicon disk image with bundled Python and optional permissions. Ad hoc signed. | Downloadable macOS app and permission walkthrough. |
+
+## Studio 0.2 local checks
+
+On one Mac, we opened Calculator and a disposable TextEdit document in the background. We captured one window per app and tested six exact labels selected after inspecting the screens. Neither system clicked in these apps.
+
+| Request | Reflex local text recognition | Freefall first proposal |
+| --- | --- | --- |
+| Locate 7 | Hit, 113 ms | Hit, 5509 ms |
+| Locate 8 | Hit, 46 ms | Hit, 5269 ms |
+| Locate 5 | Hit, 46 ms | Hit, 5307 ms |
+| Locate Helvetica | Hit, 102 ms | Miss, 10132 ms |
+| Locate Bold | Hit, 95 ms | Miss, 10448 ms |
+| Locate Quarterly notes | Hit, 94 ms | Hit, 10333 ms |
+
+Reflex measured Apple Vision on the captured images. Freefall used the local Rana 9B model with normalized coordinates and resized JPEGs. Both exclude window capture. This small comparison favors exact text. Icons, paraphrases and general reasoning still need other paths. A separate live fixture lookup including capture took 562 ms. The first run with automatic compute selection took 47.5 seconds. We selected CPU processing for the release. A fresh machine may differ.
+
+On the live invoice fixture, Reflex verified 4 of 4 named presses and a separate three-press sequence. Freefall targeted 3 of 4 correctly in simulation. We scored its first proposals without sending input. These tests do not measure autonomous task completion.
+
+Use `Agent Steps: click First; click Second` with controls already visible in the same window. Review all names in **Take action**. Each press rechecks its target. A stopped or failed sequence may leave earlier presses in effect. Verify the result in the app.
 
 ## How to choose
 
-For repeated file and workspace operations, use Reflex’s native commands. They expose the intended change before it happens and can check specific results. For open-ended multi-app tasks, live conversation, speech output or full pointer control, Freefall has broader coverage. Both products depend on the chosen model for general visual reasoning.
+For repeated file and workspace operations, use Reflex’s native commands. They expose the intended change before it happens and can check specific results. For open-ended multi-app tasks, live conversation or full pointer control, Freefall has broader coverage. Both products depend on the chosen model for general visual reasoning.
 
 See [test protocols and limits](FREEFALL.md) for the controlled Mac comparison. These results do not establish completion rates for unattended workflows.
 

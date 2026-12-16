@@ -25,6 +25,7 @@ private struct Workspace: View {
   @ObservedObject var quickFind: QuickFind
   @StateObject private var voice = Voice()
   @State private var settings = false
+  @State private var welcome = !UserDefaults.standard.bool(forKey: "welcomeComplete")
   @State private var holding = false
   @State private var text = ""
   @FocusState private var focused: Bool
@@ -39,6 +40,7 @@ private struct Workspace: View {
       HStack {
         Label("Sandbox", systemImage: "rectangle.3.group").font(.headline)
         Spacer()
+        Button("Setup") { welcome = true }.disabled(busy)
         Button {
           quickFind.toggleWorkspaces()
         } label: {
@@ -64,6 +66,21 @@ private struct Workspace: View {
       sandbox
     }
     .frame(minWidth: 780, minHeight: 670)
+    .disabled(welcome)
+    .accessibilityHidden(welcome)
+    .overlay {
+      if welcome {
+        Color.black.opacity(0.45).ignoresSafeArea()
+        Welcome(shortcut: quickFind.commandRegistered ? "⌃⌥⌘J" : quickFind.desktopRegistered ? "⌃⌥⌘K" : "",
+                ready: board.ready) { demo in
+          UserDefaults.standard.set(true, forKey: "welcomeComplete")
+          welcome = false
+          if demo { board.preview("Move #42 to Review", local: true) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.32), radius: 30, y: 12)
+      }
+    }
   }
 
   private var sandbox: some View {

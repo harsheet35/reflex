@@ -387,3 +387,33 @@ extension ControlLocator {
     else { throw ControlError.unknownPress }
   }
 }
+
+struct ControlSequence: Sendable {
+  let requests: [ControlRequest]
+
+  init?(_ text: String) {
+    let commands = text.lowercased().hasPrefix("steps:")
+      ? text.dropFirst(6).components(separatedBy: ";") : [text]
+    guard (1...6).contains(commands.count) else { return nil }
+    requests = commands.compactMap(ControlRequest.init)
+    guard requests.count == commands.count else { return nil }
+  }
+
+  struct Press: Sendable {
+    let locator: ControlLocator
+    let request: ControlRequest
+    let name: String
+    let frame: CGRect
+  }
+
+  func prepare(pid: pid_t) async throws -> [Press] {
+    var steps: [Press] = []
+    for request in requests {
+      try Task.checkCancellation()
+      let locator = ControlLocator(pid: pid)
+      let (name, rect) = try await locator.previewControl(request)
+      steps.append(Press(locator: locator, request: request, name: name, frame: rect))
+    }
+    return steps
+  }
+}
