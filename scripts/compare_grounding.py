@@ -16,13 +16,6 @@ from PIL import Image
 from websockets.asyncio.client import connect
 
 spec = "ollama:abliterant/qwen3.5-rana:9b"
-buf = io.BytesIO()
-with Image.open(
-    ".build/fixture-dark.png" if "--dark" in sys.argv else ".build/fixture.png"
-) as image:
-    if image.size != (840, 680):
-        raise ValueError("Expected the 2x fixture render")
-    image.convert("RGB").save(buf, "JPEG", quality=93)
 for key in ("FREEFALL_OLLAMA_BASE_URL", "OLLAMA_API_KEY", "OPENAI_API_KEY"):
     os.environ.pop(key, None)
 
@@ -55,7 +48,7 @@ async def endpoint(name):
             await p.wait()
 
 
-async def run(name, prompt):
+async def run(name, prompt, jpeg, bundle="io.github.harsheet35.ReflexFixture"):
     async with endpoint(name) as url, connect(url, proxy=None) as ws:
 
         async def send(kind, **data):
@@ -66,14 +59,14 @@ async def run(name, prompt):
             mode="dry-run",
             modes=["dry-run"],
             capture="app",
-            target_app="io.github.harsheet35.ReflexFixture",
+            target_app=bundle,
         )
         while json.loads(await ws.recv())["type"] != "session.created":
             pass
 
         async def frames():
             for seq in range(1, 180):
-                await ws.send(HEADER.pack(1, seq / 4, seq) + buf.getvalue())
+                await ws.send(HEADER.pack(1, seq / 4, seq) + jpeg)
                 await send("media.frame.meta", seq=seq, display=1)
                 await asyncio.sleep(0.25)
 
@@ -122,6 +115,13 @@ def score(index, line):
 
 
 async def main():
+    buf = io.BytesIO()
+    with Image.open(
+        ".build/fixture-dark.png" if "--dark" in sys.argv else ".build/fixture.png"
+    ) as image:
+        if image.size != (840, 680):
+            raise ValueError("Expected the 2x fixture render")
+        image.convert("RGB").save(buf, "JPEG", quality=93)
     for i, prompt in enumerate(
         [
             "Click the Search button next to the invoice field",
@@ -136,7 +136,7 @@ async def main():
         systems = ["reflex", "freefall"] if i % 2 == 0 else ["freefall", "reflex"]
         for name in ["calibrated"] if "--calibrated" in sys.argv else systems:
             try:
-                line, ms = await run(name, prompt)
+                line, ms = await run(name, prompt, buf.getvalue())
                 print(
                     json.dumps(
                         {

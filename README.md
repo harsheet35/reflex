@@ -6,6 +6,8 @@ Press **⌃⌥⌘J** in any Mac app. Type or dictate a command, review the targe
 
 **[Build plan and review decisions](docs/PLAN.md)** · macOS 14+ · Voice on macOS 26+ · Local mode needs no keys
 
+[Reflex and Freefall capability comparison](docs/CAPABILITIES.md) · [Real-app vision measurements](docs/CAPABILITIES.md#pixel-only-mac-pilot)
+
 ## Try the app agent
 
 Reflex Studio brings Freefall's planner and overlay into the command bar. Choose Ollama, LM Studio or vLLM locally, or use OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek or Vercel AI Gateway. Run these commands with Xcode 26+, Git and uv installed.
@@ -20,6 +22,8 @@ Close other Reflex builds first so the shortcut is available. In a disposable ap
 Try **Agent click Search button** over a window with a Search button. Reflex can locate named buttons and links through Accessibility without starting a model or capturing pixels. **Preview** shows what would happen in Simulate. **Guide me** highlights the target. In **Take action**, check the highlighted control and choose **Confirm press**. If the label is missing, use **Use vision** to switch explicitly.
 
 For visual requests, enter a vision model ID from your chosen provider. Start the server for a local model. For a hosted model, open the gear, save a personal key to Keychain and optionally set input and output prices. **Review sharing** shows what will leave your Mac. **Share once** approves one request, which can include several screenshots and model calls. Even simulation can send data and incur charges.
+
+For a fast local vision preview, choose Ollama and `abliterant/qwen3.5-rana:9b`. Try **Click the italic button in the toolbar** in Simulate or Guide. Choose **Use vision** when the panel offers local controls. The smaller vision request applies only to single-target previews with this model. Take action keeps the full planner.
 
 Try **Steps: next tab; zoom in; scroll down** from the bookmark menu. Reflex checks the focused window between steps. Save a request to reuse it in that app. Reopening a saved request starts in Simulate.
 
