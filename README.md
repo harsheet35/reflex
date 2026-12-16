@@ -44,3 +44,7 @@ cd reflex
 ```
 
 [Full guide](docs/GUIDE.md) · [Measurements and limits](docs/CAPABILITIES.md) · [Freefall integration](docs/FREEFALL.md) · [Freefall license](ThirdParty/Freefall-LICENSE.txt)
+
+## License
+
+Original Reflex code is available under the [MIT License](LICENSE). Freefall retains its [own MIT notice](ThirdParty/Freefall-LICENSE.txt). Other dependencies retain their respective licenses.

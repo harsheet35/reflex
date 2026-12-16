@@ -45,6 +45,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSMicrophoneUsageDescription</key><string>Transcribe commands on this Mac when you activate the microphone.</string>
 </dict></plist>
 PLIST
+cp LICENSE "$app/Contents/Resources/Reflex-LICENSE.txt"
 cp ThirdParty/Freefall-LICENSE.txt "$app/Contents/Resources/"
 if [ "${1:-}" = "--studio" ]; then cp scripts/session.py "$app/Contents/Resources/"; fi
 codesign --force --sign - "$app"
